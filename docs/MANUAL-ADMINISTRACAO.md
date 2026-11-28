@@ -486,3 +486,9 @@ Para uma exposição sem patch (ou antes de o aplicar), a consola pode **bloquea
 Em cada firewall: crie uma **credencial** «token de API» (Motor Ansible → Credenciais, com as opções da firewall), associe-a ao ativo (plataforma `fortios`/`panos`/`checkpoint`) e marque **«Aplicar controlos de perímetro nesta firewall»** no ativo. Depois, numa exposição, crie o controlo «Bloquear IP/rede na firewall de perímetro» ou «Isolar o ativo na firewall de perímetro».
 
 **Não validado em equipamentos reais:** as três integrações foram testadas contra APIs simuladas com estado (HTTPS) que reproduzem os pedidos documentados; confirme em laboratório (versão do PAN-OS/FortiOS/Gaia) antes de usar em produção.
+
+## 19.14 Menus e ligação ao OMXVuln
+
+**Menu.** A barra superior tem 8 entradas; as agrupadas abrem um menu ao passar o rato (ou com o teclado). É o mesmo padrão do OMXGRC. Os itens de **Administração** só aparecem aos administradores, e **Tenants** e **Sistema** só ao superadmin.
+
+**OMXVuln.** A recolha de ativos e vulnerabilidades é automática (parâmetro «Sincronização OMXVuln», 5 min por omissão). Em **Administração → Integrações → OMXVuln → Testar ligação** vê-se o estado (última tentativa, último sucesso, falhas seguidas) e corre-se o diagnóstico: URL, nome, porta, TLS, token e leitura de `/api/v1/findings` e `/api/v1/assets`. Requisitos no OMXVuln: token de API com leitura de *findings* e ativos (e, para fechar o ciclo, permissão para alterar estados e pedir scans); se o token vê vários tenants, indique o ID na opção `tenant_id`. Uma falha de ligação não fecha exposições; a recolha retoma sozinha quando a ligação voltar.

@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from .connectors import omxgrc, omxvuln, sync
-from .connectors.store import ConnectorError, effective
+from .connectors.store import effective
 from .engine import ansible_runner, autonomous, correlate, deploy, intel, validation
 from .extensions import db
 from .licensing import is_suspended
@@ -181,12 +181,7 @@ class Worker:
         if due(f"job:correlate:{tenant.id}", float(cfg["CORRELATE_MINUTES"]), now):
             self._monitor(tenant)
         if effective(tenant.id, "omxvuln") is not None and due(f"job:omxvuln:{tenant.id}", float(cfg["OMXVULN_SYNC_MINUTES"]), now):
-            try:
-                oc = effective(tenant.id, "omxvuln")
-                omxvuln.sync(tenant, "both" if str(oc.opts.get("sync_assets", "true")).lower() in ("1", "true", "yes", "sim") else "findings")
-            except (ConnectorError, Exception) as exc:  # noqa: BLE001
-                log.warning("OMXVuln %s: %s", tenant.slug, exc)
-                db.session.rollback()
+            omxvuln.auto_sync(tenant)                          # regista sempre o resultado (visível na consola); nunca interrompe o ciclo
         if effective(tenant.id, "omxgrc") is not None and due(f"job:omxgrc:{tenant.id}", float(cfg["OMXGRC_PUSH_MINUTES"]), now):
             try:
                 omxgrc.push_metrics(tenant)

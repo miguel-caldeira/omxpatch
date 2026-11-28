@@ -13,38 +13,30 @@
 <header class="top">
   <a class="logo" href="{{ url_for('main.dashboard') }}">{% if current_tenant and current_tenant.logo_file %}<img class="tenant-logo" src="{{ url_for('branding.logo', tenant_id=current_tenant.id, v=current_tenant.brand_version) }}" alt="{{ current_tenant.name }}">{% endif %}<span class="mark"><b>OMX</b>Patch</span></a>
   {% set ep = request.endpoint or '' %}
+  {% macro dd(label, items) %}{% set shown = items|selectattr('2')|list %}{% if shown %}<div class="dd"><a href="{{ shown[0][0] }}" class="{{ 'active' if shown|selectattr('3')|list }}">{{ label }}</a>
+      <div class="menu">{% for href, text, show, act in shown %}<a href="{{ href }}" class="{{ 'active' if act }}">{{ text }}</a>{% endfor %}</div></div>{% endif %}{% endmacro %}
+  {% set adm = current_user.has_role('admin') %}{% set sup = current_user.is_superadmin %}
   <nav class="main">
     <a href="{{ url_for('main.dashboard') }}" class="{{ 'active' if ep == 'main.dashboard' }}">Centro de comando</a>
-    <a href="{{ url_for('main.executive_page') }}" class="{{ 'active' if ep == 'main.executive_page' }}">Executivo</a>
-    <a href="{{ url_for('main.sla_page') }}" class="{{ 'active' if ep.startswith('main.sla') }}">SLA e aging</a>
-    <a href="{{ url_for('main.assets') }}" class="{{ 'active' if 'asset' in ep }}">Ativos</a>
-    <a href="{{ url_for('main.exposures') }}" class="{{ 'active' if 'exposure' in ep }}">Exposição e risco</a>
-    <a href="{{ url_for('main.intel_page') }}" class="{{ 'active' if 'intel' in ep }}">Inteligência</a>
-    <a href="{{ url_for('main.signals_page') }}" class="{{ 'active' if 'signal' in ep }}">Sinais</a>
-    <a href="{{ url_for('patching.patches_list') }}" class="{{ 'active' if ep.startswith('patching.patch') }}">Patches</a>
-    <a href="{{ url_for('patching.update_sources') }}" class="{{ 'active' if ep in ('patching.update_sources',) or 'preflight' in ep }}">Origens e simulações</a>
-    <a href="{{ url_for('baseline.baseline_page') }}" class="{{ 'active' if ep.startswith('baseline.') }}">Linha de base</a>
-    <a href="{{ url_for('updates.updates_list') }}" class="{{ 'active' if ep.startswith('updates.') }}">Atualizações</a>
-    <a href="{{ url_for('ansible_ops.index') }}" class="{{ 'active' if ep.startswith('ansible_ops.') }}">Motor Ansible</a>
-    <a href="{{ url_for('plans.plans_list') }}" class="{{ 'active' if ep.startswith('plans.') }}">Operações e boas práticas</a>
-    <a href="{{ url_for('patching.campaigns') }}" class="{{ 'active' if 'campaign' in ep or 'task' in ep }}">Campanhas</a>
-    <a href="{{ url_for('patching.rings_page') }}" class="{{ 'active' if ep in ('patching.rings_page','patching.windows') }}">Anéis e janelas</a>
-    <a href="{{ url_for('secops.controls_list') }}" class="{{ 'active' if 'control' in ep }}">Controlos</a>
-    <a href="{{ url_for('secops.advisor_page') }}" class="{{ 'active' if 'advisor' in ep }}">IA</a>
-    <a href="{{ url_for('secops.validations') }}" class="{{ 'active' if 'validation' in ep }}">Validação</a>
-    <a href="{{ url_for('secops.simulations') }}" class="{{ 'active' if 'simulation' in ep }}">Simulação</a>
-    <a href="{{ url_for('secops.autonomous_page') }}" class="{{ 'active' if 'autonomous' in ep }}">Autónomo</a>
-    <a href="{{ url_for('secops.compliance_page') }}" class="{{ 'active' if 'compliance' in ep }}">Conformidade</a>
-    <a href="{{ url_for('admin.agents') }}" class="{{ 'active' if ep.startswith('admin.agent') }}">Agentes</a>
-    {% if current_user.has_role('admin') %}
-    <a href="{{ url_for('admin.integrations') }}" class="{{ 'active' if ep.startswith('admin.integration') }}">Integrações</a>
-    <a href="{{ url_for('admin.users') }}" class="{{ 'active' if ep.startswith('admin.user') }}">Utilizadores</a>
-    <a href="{{ url_for('admin.tenant_settings') }}" class="{{ 'active' if ep in ('admin.tenant_settings','admin.audit_log') }}">Organização</a>
-    {% endif %}
-    {% if current_user.is_superadmin %}
-    <a href="{{ url_for('admin.tenants') }}" class="{{ 'active' if ep in ('admin.tenants','admin.tenant_new') }}">Tenants</a>
-    <a href="{{ url_for('admin.system') }}" class="{{ 'active' if ep == 'admin.system' }}">Sistema</a>
-    {% endif %}
+    {{ dd('Painéis', [(url_for('main.executive_page'), 'Executivo', true, ep == 'main.executive_page'), (url_for('main.sla_page'), 'SLA e aging', true, ep.startswith('main.sla')),
+                      (url_for('secops.compliance_page'), 'Conformidade', true, 'compliance' in ep)]) }}
+    {{ dd('Ativos', [(url_for('main.assets'), 'Ativos', true, 'asset' in ep), (url_for('admin.agents'), 'Agentes', true, ep.startswith('admin.agent')),
+                     (url_for('baseline.baseline_page'), 'Linha de base', true, ep.startswith('baseline.'))]) }}
+    {{ dd('Exposição', [(url_for('main.exposures'), 'Exposição e risco', true, 'exposure' in ep), (url_for('main.intel_page'), 'Inteligência', true, 'intel' in ep),
+                        (url_for('main.signals_page'), 'Sinais', true, 'signal' in ep), (url_for('secops.advisor_page'), 'IA', true, 'advisor' in ep)]) }}
+    {{ dd('Patching', [(url_for('patching.patches_list'), 'Patches', true, ep.startswith('patching.patch') or ep == 'patching.advisories'), (url_for('updates.updates_list'), 'Atualizações', true, ep.startswith('updates.')),
+                       (url_for('patching.update_sources'), 'Origens e simulações', true, ep == 'patching.update_sources' or 'preflight' in ep),
+                       (url_for('patching.campaigns'), 'Campanhas', true, 'campaign' in ep or 'task' in ep),
+                       (url_for('patching.rings_page'), 'Anéis e janelas', true, ep in ('patching.rings_page', 'patching.windows', 'patching.blackout_create')),
+                       (url_for('plans.plans_list'), 'Operações e boas práticas', true, ep.startswith('plans.'))]) }}
+    {{ dd('Remediação', [(url_for('secops.controls_list'), 'Controlos', true, 'control' in ep), (url_for('ansible_ops.index'), 'Motor Ansible', true, ep.startswith('ansible_ops.')),
+                         (url_for('secops.autonomous_page'), 'Autónomo', true, 'autonomous' in ep)]) }}
+    {{ dd('Validação', [(url_for('secops.validations'), 'Validação', true, 'validation' in ep), (url_for('secops.simulations'), 'Simulação', true, 'simulation' in ep)]) }}
+    {{ dd('Administração', [(url_for('admin.integrations'), 'Integrações', adm, ep.startswith('admin.integration') or ep.startswith('admin.omxvuln')),
+                            (url_for('admin.users'), 'Utilizadores', adm, ep.startswith('admin.user')),
+                            (url_for('admin.tenant_settings'), 'Organização', adm, ep in ('admin.tenant_settings', 'admin.audit_log')),
+                            (url_for('admin.tenants'), 'Tenants', sup, ep in ('admin.tenants', 'admin.tenant_new')),
+                            (url_for('admin.system'), 'Sistema', sup, ep == 'admin.system')]) }}
   </nav>
   <div class="userbox">
     <span class="small muted" title="Versão da consola instalada">v{{ version }}</span>

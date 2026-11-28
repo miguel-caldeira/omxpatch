@@ -2,6 +2,13 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Os pacotes de cada versão estão em `releases/<versão>/` (com `SHA256SUMS`).
 
+## 1.42.20261128 — Menus simplificados e ligação monitorizada ao OMXVuln
+- **Menu em 8 entradas** (era 27 itens numa só linha), agrupado em dropdowns com o mesmo padrão visual do OMXGRC: Centro de comando · Painéis (Executivo, SLA e aging, Conformidade) · Ativos (Ativos, Agentes, Linha de base) · Exposição (Exposição e risco, Inteligência, Sinais, IA) · Patching (Patches, Atualizações, Origens e simulações, Campanhas, Anéis e janelas, Operações e boas práticas) · Remediação (Controlos, Motor Ansible, Autónomo) · Validação (Validação, Simulação) · Administração (Integrações, Utilizadores, Organização; Tenants e Sistema só para superadmin). Todas as páginas e endereços mantêm-se.
+- **OMXVuln — recolha automática com estado visível:** cada recolha periódica (ativos + vulnerabilidades) regista sempre o resultado, com sucesso ou falha, o último sucesso e as falhas seguidas — também quando a ligação está só no ficheiro de configuração. Antes, uma falha só ficava no registo do servidor. O Centro de comando mostra esse estado.
+- **Integrações → OMXVuln → «Testar ligação»:** diagnóstico passo a passo (URL, nome, porta, TLS, token, leitura de vulnerabilidades e de ativos) com a causa e o remédio de cada falha (401/403/404/429, certificado, tempo excedido).
+- Respostas da API do OMXVuln embrulhadas (`items`, `results`…) são aceites também nas vulnerabilidades.
+- Uma falha de ligação nunca fecha exposições nem apaga dados.
+
 ## 1.41.20261128 — Instalar agentes à distância, fiabilidade de patches, congelações, SLA e controlos de perímetro
 - **I8 — Instalar o agente por SSH/WMI** (Motor Ansible → «Instalar o agente OMXPatch»): copia e executa o script da consola com um token de uso único, apaga-o e só conclui quando o agente se regista. Linux/macOS por SSH (`sudo -n`), Windows por WMI/DCOM + SMB.
 - **I1 — Fiabilidade de patches entre organizações (opt-in)** e **avisos de problemas conhecidos** (Patches → Avisos e fiabilidade): taxa de sucesso/rollback agregada e anónima (reciprocidade e k-anonimato: ≥ 3 organizações e ≥ 10 aplicações) e avisos por patch (globais ou da organização) que levam o Patch Intelligence a *atenção* ou *suspenso*.

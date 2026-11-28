@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.41.20261128
+# Referência técnica — OMXPatch 1.42.20261128
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
@@ -288,6 +288,7 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | admin | `/integrations` | GET | admin |
 | admin | `/integrations/<kind>` | GET,POST | admin |
 | admin | `/integrations/omxvuln/import` | GET,POST | admin |
+| admin | `/integrations/omxvuln/diagnose` | GET,POST | admin |
 | admin | `/integrations/<kind>/<action>` | POST | admin |
 | admin | `/agents` | GET | admin/auditor/user |
 | admin | `/agents/script` | POST | admin |

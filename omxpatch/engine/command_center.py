@@ -142,8 +142,16 @@ def _health(app, tenant: Tenant, user) -> dict:
     conns = []
     for kind, label in (("omxvuln", "OMXVuln"), ("omxgrc", "OMXGRC")):
         c = effective(tenant.id, kind)
-        conns.append({"label": label, "configured": c is not None, "ok": getattr(c, "last_ok", None), "last": getattr(c, "last_sync_at", None),
-                      "detail": (getattr(c, "last_detail", "") or "")[:80]})
+        st = {}
+        if kind == "omxvuln" and c is not None:
+            from ..connectors import omxvuln
+            st = omxvuln.status(tenant.id)
+        last = getattr(c, "last_sync_at", None)
+        if st.get("at"):
+            from datetime import datetime
+            last = datetime.fromisoformat(st["at"])
+        conns.append({"label": label, "configured": c is not None, "ok": st.get("ok", getattr(c, "last_ok", None)), "last": last,
+                      "detail": (st.get("detail") or getattr(c, "last_detail", "") or "")[:80], "failures": st.get("failures", 0)})
     h = {"license": lic, "connectors": conns, "validation_failed": Validation.query.filter_by(tenant_id=tenant.id, status="failed").count(),
          "controls": ControlAction.query.filter(ControlAction.tenant_id == tenant.id, ControlAction.status.in_(("applied", "verified"))).count()}
     if user.is_superadmin:                      # estado do sistema (todas as organizações): só super-administrador

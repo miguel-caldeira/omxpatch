@@ -404,6 +404,23 @@ def omxvuln_import():
                            configured=cstore.effective(tenant.id, "omxvuln") is not None)
 
 
+@bp.route("/integrations/omxvuln/diagnose", methods=["GET", "POST"])
+@login_required
+@roles_required("admin")
+def omxvuln_diagnose():
+    """Teste completo da ligação ao OMXVuln, passo a passo (não altera nada)."""
+    tenant = require_tenant()
+    c = cstore.effective(tenant.id, "omxvuln")
+    res = None
+    if c is not None and request.method == "POST":
+        res = omxvuln.diagnose(c)
+        omxvuln.record_status(tenant.id, res["ok"], "Teste de ligação: " + ("OK" if res["ok"] else next((s["name"] + " — " + (s["hint"] or s["detail"]) for s in res["steps"] if not s["ok"]), "falhou"))[:280])
+        audit("omxvuln_diagnose", "OK" if res["ok"] else "falhou")
+        db.session.commit()
+    return render_template("admin/omxvuln_diagnose.html", configured=c is not None, res=res, st=omxvuln.status(tenant.id),
+                           minutes=current_app.config["OMXVULN_SYNC_MINUTES"])
+
+
 @bp.route("/integrations/<kind>/<action>", methods=["POST"])
 @login_required
 @roles_required("admin")

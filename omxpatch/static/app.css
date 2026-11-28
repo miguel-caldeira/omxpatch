@@ -5,7 +5,12 @@
 a{color:var(--brand2);text-decoration:none}a:hover{text-decoration:underline}
 header.top{background:var(--header-bg,#172c6c);color:var(--header-fg,#fff);display:flex;align-items:center;gap:16px;padding:0 20px;min-height:52px;flex-wrap:wrap}
 header.top .logo{font-weight:700;font-size:18px;letter-spacing:.5px;color:var(--header-fg,#fff);display:inline-flex;align-items:center;gap:10px}header.top .logo .mark{color:var(--header-fg,#fff)}header.top .logo .mark span{color:var(--logo-accent,var(--accent))}header.top .tenant-logo{max-height:34px;max-width:160px;width:auto;display:block;background:#fff;border-radius:4px;padding:2px 4px}
-nav.main{display:flex;gap:2px;flex-wrap:wrap;flex:1}nav.main a{color:var(--header-muted,#dfe6ff);padding:15px 8px;display:block;font-size:13.5px}nav.main a.active,nav.main a:hover{background:var(--header-hover,rgba(255,255,255,.12));text-decoration:none;color:var(--header-fg,#fff)}
+nav.main{display:flex;gap:2px;flex-wrap:wrap;flex:1}nav.main>a,nav.main .dd>a{color:var(--header-muted,#dfe6ff);padding:15px 8px;display:block;font-size:13.5px;white-space:nowrap}nav.main a.active,nav.main>a:hover,nav.main .dd:hover>a,nav.main .dd:focus-within>a{background:var(--header-hover,rgba(255,255,255,.12));text-decoration:none;color:var(--header-fg,#fff)}
+nav.main .dd{position:relative}nav.main .dd>a::after{content:" ▾";font-size:10px;opacity:.7}
+nav.main .menu{display:none;position:absolute;left:0;top:100%;z-index:50;min-width:230px;background:var(--panel,#fff);border:1px solid var(--border,#d9dee8);border-radius:0 0 8px 8px;box-shadow:0 8px 20px rgba(0,0,0,.18);padding:6px 0}
+nav.main .dd:hover .menu,nav.main .dd:focus-within .menu{display:block}
+nav.main .menu a{display:block;color:var(--text,#1c2430);padding:8px 16px;font-size:13.5px}nav.main .menu a:hover,nav.main .menu a.active{background:rgba(0,83,173,.08);text-decoration:none;color:var(--brand2,#0053ad)}
+@media (max-width:900px){nav.main .menu{position:static;box-shadow:none;border:0}nav.main .dd:hover .menu{display:block}}
 .userbox{display:flex;gap:10px;align-items:center;color:var(--header-muted,#dfe6ff);font-size:13px;flex-wrap:wrap}.userbox a{color:var(--header-fg,#fff)}.userbox select{max-width:180px}
 main{max-width:1400px;margin:0 auto;padding:20px 16px 60px}
 h1{font-size:22px;margin:0 0 16px}h2{font-size:17px;margin:24px 0 10px}h3{font-size:15px;margin:16px 0 8px}

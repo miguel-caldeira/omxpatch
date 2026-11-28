@@ -40,7 +40,7 @@ def fetch_findings(c, limit: int = 500, max_pages: int = 20) -> list[dict]:
         r = request(c, "GET", "/api/v1/findings", params={"limit": limit, "offset": page * limit},
                     extra_headers=_headers(c), timeout=60)
         r.raise_for_status()
-        data = r.json()
+        data = _rows(r.json())
         out += data
         if len(data) < limit:
             break
@@ -332,6 +332,134 @@ def rescan(c, asset: Asset) -> bool:
     except (requests.RequestException, ConnectorError, ValueError) as exc:
         log.warning("OMXVuln rescan: %s", exc)
     return False
+
+
+# --------------------------------------------------------------------------- estado, recolha automática e diagnóstico
+
+
+def _skey(tenant_id: int) -> str:
+    return f"omxvuln:status:{tenant_id}"
+
+
+def status(tenant_id: int) -> dict:
+    """Estado da recolha (também para a ligação definida só em ficheiro, que não tem linha na base de dados)."""
+    from ..models import AppMeta
+    row = db.session.get(AppMeta, _skey(tenant_id))
+    try:
+        return json.loads(row.value) if row else {}
+    except ValueError:
+        return {}
+
+
+def record_status(tenant_id: int, ok: bool, detail: str) -> dict:
+    from ..models import AppMeta
+    st = status(tenant_id)
+    now = utcnow().isoformat()
+    st.update(at=now, ok=ok, detail=detail[:300], failures=0 if ok else int(st.get("failures", 0)) + 1)
+    if ok:
+        st["last_ok_at"] = now
+    row = db.session.get(AppMeta, _skey(tenant_id))
+    if row is None:
+        db.session.add(AppMeta(key=_skey(tenant_id), value=json.dumps(st)))
+    else:
+        row.value = json.dumps(st)
+    c = effective(tenant_id, "omxvuln")
+    if c is not None and c.id:
+        c.last_sync_at, c.last_ok, c.last_detail = utcnow(), ok, detail[:300]
+    return st
+
+
+def auto_sync(tenant: Tenant) -> dict | None:
+    """Recolha automática (worker): ativos + vulnerabilidades. Regista sempre o resultado — sucesso ou falha — para ser visível na consola."""
+    c = effective(tenant.id, "omxvuln")
+    if c is None:
+        return None
+    what = "both" if str(c.opts.get("sync_assets", "true")).lower() in ("1", "true", "yes", "sim") else "findings"
+    try:
+        rep = sync(tenant, what)
+        detail = ", ".join(f"{rep[k]} {lab}" for k, lab in (("assets", "ativos"), ("findings", "findings"), ("new_exposures", "novas exposições"), ("closed_upstream", "fechadas")) if k in rep)
+        record_status(tenant.id, True, detail or "sem alterações")
+        db.session.commit()
+        return rep
+    except Exception as exc:  # noqa: BLE001 - qualquer falha deve ficar registada, nunca só no log
+        db.session.rollback()
+        record_status(tenant.id, False, explain(exc))
+        db.session.commit()
+        log.warning("OMXVuln %s: %s", tenant.slug, exc)
+        return None
+
+
+def explain(exc: Exception) -> str:
+    """Mensagem curta e acionável para uma falha de ligação ao OMXVuln."""
+    t = str(exc)
+    low = t.lower()
+    if isinstance(exc, requests.exceptions.SSLError) or "certificate" in low:
+        return "Certificado HTTPS do OMXVuln não confiável: instale a CA no servidor OMXPatch ou desative a validação TLS na integração."
+    if isinstance(exc, requests.exceptions.ConnectTimeout) or isinstance(exc, requests.exceptions.ReadTimeout):
+        return "O OMXVuln não respondeu a tempo: confirme o URL, a rota e a firewall entre os dois servidores."
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        return "Sem ligação ao OMXVuln (nome não resolvido ou porta fechada): " + t[:160]
+    if isinstance(exc, requests.exceptions.HTTPError) and (exc.response is not None or t[:3].isdigit()):
+        code = exc.response.status_code if exc.response is not None else int(t[:3])
+        return {401: "Token de API recusado (401): gere um novo token no OMXVuln.", 403: "Token sem permissão (403): precisa de acesso de leitura a findings/assets e, se escreve de volta, a estados e scans.",
+                404: "Caminho da API não encontrado (404): confirme o URL base e a versão da API (/api/v1).", 429: "OMXVuln limitou os pedidos (429): aumente o intervalo da recolha."}.get(code, f"HTTP {code}")
+    return t[:240]
+
+
+def diagnose(c) -> dict:
+    """Teste completo, passo a passo, sem alterar nada: URL, nome, porta, TLS, autenticação e leitura de findings e ativos."""
+    import socket
+    from urllib.parse import urlsplit
+
+    from ..security import OutboundURLError, check_outbound_url
+    steps: list[dict] = []
+
+    def step(name, ok, detail="", hint=""):
+        steps.append({"name": name, "ok": ok, "detail": detail, "hint": hint})
+        return ok
+    try:
+        check_outbound_url(c.base_url)
+        step("URL de destino", True, c.base_url)
+    except (OutboundURLError, ValueError) as exc:
+        step("URL de destino", False, str(exc), "Use o endereço do OMXVuln (não loopback nem endereços de metadados).")
+        return {"ok": False, "steps": steps}
+    u = urlsplit(c.base_url)
+    host, port = u.hostname or "", u.port or (443 if u.scheme == "https" else 80)
+    try:
+        step("Resolução do nome", True, ", ".join(sorted({a[4][0] for a in socket.getaddrinfo(host, port)})[:3]))
+    except OSError as exc:
+        step("Resolução do nome", False, str(exc), "O servidor OMXPatch não resolve este nome: corrija o DNS/ficheiro hosts ou use o IP.")
+        return {"ok": False, "steps": steps}
+    try:
+        socket.create_connection((host, port), timeout=5).close()
+        step(f"Porta {port}", True, "aberta")
+    except OSError as exc:
+        step(f"Porta {port}", False, str(exc), "Abra a porta na firewall entre o OMXPatch e o OMXVuln e confirme que o serviço está ativo.")
+        return {"ok": False, "steps": steps}
+    try:
+        r = request(c, "GET", "/api/v1/me", extra_headers=_headers(c), timeout=20)
+        if r.status_code == 200:
+            step("Autenticação (token)", True, f"autenticado como {r.json().get('email', '?')}")
+        else:
+            step("Autenticação (token)", False, f"HTTP {r.status_code}", explain(requests.exceptions.HTTPError(response=r)))
+            return {"ok": False, "steps": steps}
+    except (requests.RequestException, ConnectorError, ValueError) as exc:
+        step("Autenticação (token)", False, str(exc)[:200], explain(exc))
+        return {"ok": False, "steps": steps}
+    try:
+        r = request(c, "GET", "/api/v1/findings", params={"limit": 1}, extra_headers=_headers(c), timeout=30)
+        r.raise_for_status()
+        step("Ler vulnerabilidades (/findings)", True, f"{len(_rows(r.json()))} registo(s) na amostra")
+    except (requests.RequestException, ConnectorError, ValueError) as exc:
+        step("Ler vulnerabilidades (/findings)", False, str(exc)[:200], explain(exc))
+    try:
+        fetch_assets(c, limit=1, max_pages=1)
+        step("Ler ativos (/assets ou /targets)", True, "acessível")
+    except (requests.RequestException, ConnectorError, ValueError) as exc:
+        step("Ler ativos (/assets ou /targets)", False, str(exc)[:200], "Sem acesso aos ativos: a recolha de vulnerabilidades continua, mas os ativos não são importados. " + explain(exc))
+    if not c.opts.get("tenant_id"):
+        step("Tenant do OMXVuln", True, "não definido: usa o tenant do token", "Se o token vê vários tenants, indique o ID na integração (opção tenant_id).")
+    return {"ok": all(s["ok"] for s in steps[:6]), "steps": steps}
 
 
 def test(c) -> tuple[bool, str]:

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf, st with context %}{% block title %}Ligação ao OMXVuln{% endblock %}
+{% block content %}<div class="actions"><h1>Ligação ao OMXVuln</h1><span class="spacer"></span><a class="btn sec" href="{{ url_for('admin.integrations') }}">Integrações</a><a class="btn sec" href="{{ url_for('admin.omxvuln_import') }}">Importar</a></div>
+{% if not configured %}<div class="panel"><p>O OMXVuln ainda não está configurado.</p><a class="btn" href="{{ url_for('admin.integration_edit', kind='omxvuln') }}">Configurar</a></div>{% else %}
+<div class="panel"><h2>Recolha automática</h2>
+<p class="small muted">O servidor recolhe sozinho ativos e vulnerabilidades do OMXVuln de {{ minutes }} em {{ minutes }} minutos (Sistema → Configuração → «Sincronização OMXVuln»). Cada tentativa, com sucesso ou falha, fica registada abaixo.</p>
+<dl class="kv"><dt>Última tentativa</dt><dd>{{ st.at[:16].replace('T', ' ') if st.at else 'ainda sem tentativas' }}</dd>
+<dt>Resultado</dt><dd>{% if st.at %}{{ 'OK' if st.ok else 'FALHOU' }} — {{ st.detail }}{% else %}—{% endif %}</dd>
+<dt>Último sucesso</dt><dd>{{ st.last_ok_at[:16].replace('T', ' ') if st.last_ok_at else 'nunca' }}</dd>
+<dt>Falhas seguidas</dt><dd>{{ st.failures or 0 }}</dd></dl></div>
+<form method="post" class="panel">{{ csrf() }}<h2>Testar a ligação</h2><p class="small muted">Verifica URL, nome, porta, TLS, token e leitura de vulnerabilidades e ativos. Não altera nada.</p><button class="btn">Testar agora</button></form>
+{% if res %}<div class="panel"><h2>Resultado: {{ 'ligação operacional' if res.ok else 'há problemas' }}</h2><table><tr><th>Passo</th><th></th><th>Detalhe</th></tr>
+{% for s in res.steps %}<tr><td>{{ s.name }}</td><td>{{ '✔' if s.ok else '✘' }}</td><td class="small">{{ s.detail }}{% if s.hint %}<div class="muted">{{ s.hint }}</div>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endif %}{% endblock %}
