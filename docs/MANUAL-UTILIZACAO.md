@@ -49,6 +49,22 @@ O seu perfil (palavra-passe, MFA, **tokens de API**) está no seu e-mail, no can
 
 ![Centro de comando](img/centro-de-comando.png)
 
+**Mapa do menu.** A barra superior agrupa as páginas por tarefa (passe o rato ou use o teclado para abrir cada grupo):
+
+| Grupo | Páginas |
+|---|---|
+| Centro de comando | Resumo e ações recomendadas |
+| Painéis | Executivo · SLA e aging · Conformidade |
+| Ativos | Ativos · Agentes · Linha de base |
+| Exposição | Exposição e risco · Inteligência · Sinais · IA |
+| Patching | Patches · Atualizações · Origens e simulações · Campanhas · Anéis e janelas · Operações e boas práticas |
+| Remediação | Controlos · Motor Ansible · Autónomo |
+| Validação | Validação · Simulação |
+| Administração | Integrações · Utilizadores · Organização (administradores); Tenants · Sistema (superadmin) |
+
+![Menu agrupado](img/menu-agrupado.png)
+
+
 É a página inicial: o estado completo num só ecrã, com acesso rápido a **simular** e **remediar**.
 
 - **Ações recomendadas:** a fila do que fazer primeiro, por prioridade. Cada linha tem o botão certo — por exemplo «Simular o mais urgente», «Rever e aprovar» ou «Descobrir agora».
@@ -331,9 +347,16 @@ Em **Motor Ansible** escolhe a operação (atualizar o sistema, o software, tudo
 
 
 # Anexo — SLA, avisos, congelações e controlos de perímetro
-- **SLA e aging** (menu principal): cumprimento de SLA, MTTR, envelhecimento das exposições abertas e cobertura. Botão **Exportar CSV** para auditoria.
+- **SLA e aging** (Painéis → SLA e aging): cumprimento de SLA, MTTR, envelhecimento das exposições abertas e cobertura. Botão **Exportar CSV** para auditoria.
 - **Patches → Avisos e fiabilidade**: veja os problemas conhecidos de cada patch e (se a sua organização partilhar telemetria) a taxa de sucesso entre organizações. Um patch em **suspenso** não deve ser aplicado sem confirmação do administrador.
 - **Janelas de manutenção**: além das janelas, existem **períodos de congelação** (nada é aplicado nessas datas) e um **prazo limite** opcional em cada campanha.
 - **Reinício:** o utilizador do equipamento recebe um aviso (por omissão 2 min, configurável) antes de um reinício provocado por um patch; o administrador pode agendar ou cancelar um reinício em **Agentes**.
 - **Controlos de perímetro:** numa exposição pode propor «Bloquear IP/rede» ou «Isolar o ativo» na firewall. Simule primeiro, depois peça aprovação; o controlo expira sozinho.
 - **Instalar o agente à distância:** em **Motor Ansible**, operação «Instalar o agente OMXPatch» (por SSH/WMI), sem ir ao equipamento.
+
+
+![SLA e aging](img/sla-aging.png)
+
+![Janelas de manutenção e períodos de congelação](img/janelas-congelacoes.png)
+
+![Avisos e fiabilidade de patches](img/avisos-fiabilidade.png)

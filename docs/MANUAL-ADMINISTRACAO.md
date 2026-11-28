@@ -437,7 +437,7 @@ omxpatch intel-sync | correlate --tenant cliente
 
 ## 19.9 Instalar o agente por SSH ou WMI (sem agente prévio)
 
-Em **Motor Ansible → Nova operação → «Instalar o agente OMXPatch (por SSH/WMI)»** a consola copia o script de instalação para o equipamento, executa-o e confirma o registo. Requer o perfil de administrador e que o ativo já esteja definido «Sem agente (Ansible)» com credencial (19.3).
+Em **Remediação → Motor Ansible → Nova operação → «Instalar o agente OMXPatch (por SSH/WMI)»** a consola copia o script de instalação para o equipamento, executa-o e confirma o registo. Requer o perfil de administrador e que o ativo já esteja definido «Sem agente (Ansible)» com credencial (19.3).
 
 - **Linux/macOS:** SSH; se o utilizador não for root usa `sudo -n` (é preciso `NOPASSWD`). **Windows:** WMI/DCOM + SMB; o script `.ps1` vai para `C:\Windows\Temp` e corre com `powershell -ExecutionPolicy Bypass`.
 - Cada instalação cria um **token de registo de uso único**, válido 1 dia, no anel do ativo. O script é apagado do equipamento no fim e o token nunca aparece nos resultados.
@@ -446,7 +446,7 @@ Em **Motor Ansible → Nova operação → «Instalar o agente OMXPatch (por SSH
 
 ## 19.10 Fiabilidade de patches entre organizações e avisos conhecidos
 
-**Patches → Avisos e fiabilidade** reúne duas fontes que alimentam o **Patch Intelligence** (verde / atenção / suspenso):
+**Patching → Patches → Avisos e fiabilidade** reúne duas fontes que alimentam o **Patch Intelligence** (verde / atenção / suspenso):
 
 1. **Telemetria partilhada (opt-in, desligada por omissão).** Cada organização escolhe contribuir. O servidor calcula, por patch (mesmo identificador e sistema operativo), a taxa de sucesso, de *rollback* e de *crash* sobre **todas as organizações que partilham**. Garantias: reciprocidade (só vê o agregado quem também partilha); **k-anonimato** (agregado omitido com menos de 3 organizações ou 10 aplicações); nunca se mostram nomes, ativos nem valores por organização. Sucesso < 80 % ou *rollbacks* ≥ 10 % colocam o patch em **suspenso**.
 2. **Avisos de problemas conhecidos.** Registe o patch (ex. `KB5031234`), o problema, a gravidade e o URL. `high`/`critical` → *suspenso*; as restantes → *atenção*. Os avisos globais (todas as organizações) só os cria o superadmin.
@@ -455,13 +455,13 @@ Os avisos podem ser desativados ou eliminados sem perder o histórico de telemet
 
 ## 19.11 Congelações, prazo limite e reinício com aviso
 
-- **Períodos de congelação (blackout)** em **Janelas de manutenção**: entre duas datas (inclusive, com fuso, anéis e grupo opcionais) **nenhum patch é libertado**. Só campanhas de emergência passam, e apenas se o período o permitir. A congelação prevalece sobre janelas e sobre o prazo limite.
+- **Períodos de congelação (blackout)** em **Patching → Anéis e janelas** (Janelas de manutenção): entre duas datas (inclusive, com fuso, anéis e grupo opcionais) **nenhum patch é libertado**. Só campanhas de emergência passam, e apenas se o período o permitir. A congelação prevalece sobre janelas e sobre o prazo limite.
 - **Prazo limite da campanha** (campo no formulário da campanha): depois dessa data/hora o patch deixa de esperar pela janela de manutenção — nunca contorna uma congelação.
 - **Aviso prévio de reinício** (minutos, por organização): o agente agenda o reinício com mensagem aos utilizadores (`shutdown -r +N` no Linux/macOS, `shutdown /r /t` no Windows) em vez do valor fixo de 2 min. Em **Agentes → Ações no agente** pode **agendar** (1 min a 7 dias) ou **cancelar** um reinício manual, o que permite diferir reinícios para fora do horário de trabalho.
 
 ## 19.12 SLA, envelhecimento e relatório agendado
 
-**SLA e aging** (menu principal) mostra, na janela escolhida (90 dias por omissão): cumprimento de SLA, MTTR e exposições abertas/atrasadas por categoria; envelhecimento das abertas (0–7, 8–30, 31–60, 61–90, > 90 dias); MTTR mensal; cobertura (ativos geridos, agentes ativos, sem agente) e as exposições mais antigas fora do prazo. Os prazos por categoria definem-se em Administração → Organizações.
+**SLA e aging** (Painéis → SLA e aging) mostra, na janela escolhida (90 dias por omissão): cumprimento de SLA, MTTR e exposições abertas/atrasadas por categoria; envelhecimento das abertas (0–7, 8–30, 31–60, 61–90, > 90 dias); MTTR mensal; cobertura (ativos geridos, agentes ativos, sem agente) e as exposições mais antigas fora do prazo. Os prazos por categoria definem-se em Administração → Organizações.
 
 - **Exportar CSV** com idade, prazo e estado de SLA de todas as exposições (UTF-8 com BOM; células que começam por `=`, `+`, `-`, `@` são neutralizadas contra injeção de fórmulas).
 - **Relatório por e-mail** (semanal à segunda-feira ou mensal no dia 1) com o resumo e o CSV em anexo, enviado aos e-mails de Notificações da organização. Requer `[smtp]` configurado; «Enviar agora» testa o circuito.
@@ -492,3 +492,16 @@ Em cada firewall: crie uma **credencial** «token de API» (Motor Ansible → Cr
 **Menu.** A barra superior tem 8 entradas; as agrupadas abrem um menu ao passar o rato (ou com o teclado). É o mesmo padrão do OMXGRC. Os itens de **Administração** só aparecem aos administradores, e **Tenants** e **Sistema** só ao superadmin.
 
 **OMXVuln.** A recolha de ativos e vulnerabilidades é automática (parâmetro «Sincronização OMXVuln», 5 min por omissão). Em **Administração → Integrações → OMXVuln → Testar ligação** vê-se o estado (última tentativa, último sucesso, falhas seguidas) e corre-se o diagnóstico: URL, nome, porta, TLS, token e leitura de `/api/v1/findings` e `/api/v1/assets`. Requisitos no OMXVuln: token de API com leitura de *findings* e ativos (e, para fechar o ciclo, permissão para alterar estados e pedir scans); se o token vê vários tenants, indique o ID na opção `tenant_id`. Uma falha de ligação não fecha exposições; a recolha retoma sozinha quando a ligação voltar.
+
+
+![Menu agrupado](img/menu-agrupado.png)
+
+![Janelas de manutenção, congelações e aviso de reinício](img/janelas-congelacoes.png)
+
+![Avisos e fiabilidade de patches](img/avisos-fiabilidade.png)
+
+![SLA e aging](img/sla-aging.png)
+
+![Motor Ansible — instalar o agente por SSH/WMI](img/motor-ansible.png)
+
+![Ligação ao OMXVuln — diagnóstico](img/omxvuln-diagnostico.png)

@@ -2,6 +2,11 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Os pacotes de cada versão estão em `releases/<versão>/` (com `SHA256SUMS`).
 
+## 1.45.20261128 — Manuais e capturas atualizados
+- Manuais de utilização e de administração atualizados para a 1.45: mapa do menu agrupado, caminhos de menu corrigidos (Patching, Remediação, Painéis, Administração) e capturas novas de SLA e aging, janelas e congelações, avisos e fiabilidade, instalação do agente por SSH/WMI e diagnóstico do OMXVuln.
+- Todas as capturas dos manuais foram refeitas com o menu novo.
+- Pacotes e instaladores reconstruídos. Sem alterações funcionais face à 1.44.
+
 ## 1.44.20261128 — Correções de interface detetadas nas capturas de ecrã
 - **Janelas de manutenção:** os «Períodos de congelação» e o «Aviso prévio de reinício» (1.41) não apareciam na página — o conteúdo tinha ficado dentro do bloco do título. Corrigido; o teste passa a verificar o corpo da página.
 - **Ligação ao OMXVuln:** a página mostrava sempre «ainda sem tentativas», mesmo com a recolha registada (um nome de variável colidia com uma macro do modelo). Corrigido, com teste ao conteúdo.
