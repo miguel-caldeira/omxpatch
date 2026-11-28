@@ -87,7 +87,7 @@ class SSHTransport(Transport):
             stdin = (self.sudo_password + "\n").encode() + (stdin or b"") if self.sudo_password else stdin
         chan = c.get_transport().open_session()
         chan.settimeout(timeout)
-        chan.exec_command(cmd)
+        chan.exec_command(cmd)  # nosec B601 - o transporte existe para executar comandos montados pelo código do servidor (nunca por entrada do utilizador sem validação)
         if stdin:
             chan.sendall(stdin)
         chan.shutdown_write()

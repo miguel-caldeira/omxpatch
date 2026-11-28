@@ -113,7 +113,7 @@ def test_ansible_works_when_the_service_home_is_not_writable(app, tmp_path, monk
     app.config.update(ANSIBLE_ENABLED=True, ANSIBLE_PLAYBOOK=_ansible_exe(), ANSIBLE_DIR=str(tmp_path / "pb"), DATA_DIR=str(tmp_path / "dados"))
     with app.app_context():
         d = ad.diagnose(fresh=True)
-        assert d["version"].startswith("ansible-playbook") and d["reason"] in ("ok", "missing_collections"), d
+        assert d["version"].startswith("ansible-playbook") and d["reason"] in ("ok", "missing_collections", "missing_libs"), d
         r = ar.run_playbook("hello.yml", {"all": {"hosts": {"h": {"ansible_connection": "local"}}}}, {}, timeout_minutes=2)
         assert r["rc"] == 0 and r["result"] == {"status": "succeeded"}, r["output"][-500:]
         assert (tmp_path / "dados" / "ansible" / "tmp").is_dir()

@@ -65,7 +65,7 @@ def install(tenant: Tenant, asset: Asset, wait: int = 90) -> dict:
     data = (b"\xef\xbb\xbf" if name.endswith(".ps1") else b"") + body.encode("utf-8")
     ident = uuid.uuid4().hex[:10]
     win = kind == "wmi"
-    remote = rf"C:\Windows\Temp\omx-{ident}.ps1" if win else f"/tmp/.omx-{ident}.sh"
+    remote = rf"C:\Windows\Temp\omx-{ident}.ps1" if win else f"/tmp/.omx-{ident}.sh"  # nosec B108 - ficheiro no equipamento alvo, nome aleatório, apagado no fim
     log: list[str] = []
     t = _transport(kind, v)
     try:
