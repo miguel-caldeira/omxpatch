@@ -2,6 +2,10 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Os pacotes de cada versão estão em `releases/<versão>/` (com `SHA256SUMS`).
 
+## 1.43.20261128 — Pacotes refeitos com as correções do CI
+- Pacotes reconstruídos a partir do código que passou o CI completo (bandit, testes em Python 3.9, 3.11 e 3.13, compatibilidade do agente 3.8–3.13, Windows e macOS).
+- Sem alterações funcionais face à 1.42: dois avisos do bandit justificados (`nosec`) no transporte SSH e na instalação remota do agente, e o teste do `ansible-doctor` independente das bibliotecas `paramiko`/`impacket`.
+
 ## 1.42.20261128 — Menus simplificados e ligação monitorizada ao OMXVuln
 - **Menu em 8 entradas** (era 27 itens numa só linha), agrupado em dropdowns com o mesmo padrão visual do OMXGRC: Centro de comando · Painéis (Executivo, SLA e aging, Conformidade) · Ativos (Ativos, Agentes, Linha de base) · Exposição (Exposição e risco, Inteligência, Sinais, IA) · Patching (Patches, Atualizações, Origens e simulações, Campanhas, Anéis e janelas, Operações e boas práticas) · Remediação (Controlos, Motor Ansible, Autónomo) · Validação (Validação, Simulação) · Administração (Integrações, Utilizadores, Organização; Tenants e Sistema só para superadmin). Todas as páginas e endereços mantêm-se.
 - **OMXVuln — recolha automática com estado visível:** cada recolha periódica (ativos + vulnerabilidades) regista sempre o resultado, com sucesso ou falha, o último sucesso e as falhas seguidas — também quando a ligação está só no ficheiro de configuração. Antes, uma falha só ficava no registo do servidor. O Centro de comando mostra esse estado.
