@@ -398,7 +398,8 @@ def explain(exc: Exception) -> str:
     if isinstance(exc, requests.exceptions.ConnectTimeout) or isinstance(exc, requests.exceptions.ReadTimeout):
         return "O OMXVuln não respondeu a tempo: confirme o URL, a rota e a firewall entre os dois servidores."
     if isinstance(exc, requests.exceptions.ConnectionError):
-        return "Sem ligação ao OMXVuln (nome não resolvido ou porta fechada): " + t[:160]
+        host = re.search(r"host='([^']+)'", t)
+        return "Sem ligação ao OMXVuln (nome não resolvido ou porta fechada)" + (f": {host.group(1)}" if host else ".") + " Confirme o URL, o DNS e a firewall."
     if isinstance(exc, requests.exceptions.HTTPError) and (exc.response is not None or t[:3].isdigit()):
         code = exc.response.status_code if exc.response is not None else int(t[:3])
         return {401: "Token de API recusado (401): gere um novo token no OMXVuln.", 403: "Token sem permissão (403): precisa de acesso de leitura a findings/assets e, se escreve de volta, a estados e scans.",

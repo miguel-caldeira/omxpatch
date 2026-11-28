@@ -51,6 +51,8 @@ def test_explain_messages():
     assert "permissão" in omxvuln.explain(requests.HTTPError(response=r))
     assert "certificado" in omxvuln.explain(requests.exceptions.SSLError("bad")).lower()
     assert "Sem ligação" in omxvuln.explain(requests.exceptions.ConnectionError("x"))
+    msg = omxvuln.explain(requests.exceptions.ConnectionError("HTTPSConnectionPool(host='omxvuln.corp', port=443): Max retries (Caused by ProxyError('Unable to connect'))"))
+    assert "omxvuln.corp" in msg and "Caused by" not in msg and len(msg) < 160
 
 
 def test_diagnose_steps_and_page(app, tenant, alpha_admin, vuln, monkeypatch):
@@ -68,6 +70,11 @@ def test_diagnose_steps_and_page(app, tenant, alpha_admin, vuln, monkeypatch):
     assert not res["ok"] and bad[0]["name"] == "Autenticação (token)" and "401" in bad[0]["hint"] and res["steps"][-1] is bad[0]   # pára no 1.º problema
     page = alpha_admin.get("/integrations/omxvuln/diagnose").data.decode()
     assert "Recolha automática" in page and "Testar agora" in page
+    assert "ainda sem tentativas" in page
+    omxvuln.record_status(tenant.id, True, "42 ativos, 118 findings")
+    db.session.commit()
+    page = alpha_admin.get("/integrations/omxvuln/diagnose").data.decode()
+    assert "ainda sem tentativas" not in page and "42 ativos, 118 findings" in page and "OK —" in page
     page = alpha_admin.post("/integrations/omxvuln/diagnose").data.decode()
     assert "há problemas" in page and "Token de API recusado" in page
     assert omxvuln.status(tenant.id)["ok"] is False

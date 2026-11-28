@@ -91,6 +91,7 @@ def test_console_schedules_reboot_and_settings(app, tenant, alpha_admin):
     alpha_admin.post("/windows/blackout", data={"act": "notice", "reboot_notice_min": "15"})
     alpha_admin.post("/windows/blackout", data={"name": "Mau", "start_date": "2026-12-20", "end_date": "2026-12-01"})          # datas invertidas: recusado
     page = alpha_admin.get("/windows").data.decode()
-    assert "Natal" in page and "Mau" not in page
+    body = page.split("</title>", 1)[1]                                            # tem de estar no corpo da página, não no <title>
+    assert "Natal" in body and "Períodos de congelação" in body and "Aviso prévio de reinício" in body and "Mau" not in body
     with app.app_context():
         assert db.session.get(Tenant, tenant.id).reboot_notice_min == 15 and deploy.reboot_notice(tenant.id) == 15

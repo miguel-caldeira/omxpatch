@@ -417,7 +417,7 @@ def omxvuln_diagnose():
         omxvuln.record_status(tenant.id, res["ok"], "Teste de ligação: " + ("OK" if res["ok"] else next((s["name"] + " — " + (s["hint"] or s["detail"]) for s in res["steps"] if not s["ok"]), "falhou"))[:280])
         audit("omxvuln_diagnose", "OK" if res["ok"] else "falhou")
         db.session.commit()
-    return render_template("admin/omxvuln_diagnose.html", configured=c is not None, res=res, st=omxvuln.status(tenant.id),
+    return render_template("admin/omxvuln_diagnose.html", configured=c is not None, res=res, sync=omxvuln.status(tenant.id),
                            minutes=current_app.config["OMXVULN_SYNC_MINUTES"])
 
 

@@ -2,6 +2,13 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Os pacotes de cada versão estão em `releases/<versão>/` (com `SHA256SUMS`).
 
+## 1.44.20261128 — Correções de interface detetadas nas capturas de ecrã
+- **Janelas de manutenção:** os «Períodos de congelação» e o «Aviso prévio de reinício» (1.41) não apareciam na página — o conteúdo tinha ficado dentro do bloco do título. Corrigido; o teste passa a verificar o corpo da página.
+- **Ligação ao OMXVuln:** a página mostrava sempre «ainda sem tentativas», mesmo com a recolha registada (um nome de variável colidia com uma macro do modelo). Corrigido, com teste ao conteúdo.
+- Mensagem de falha de ligação ao OMXVuln mais curta (mostra o servidor, sem o texto interno da biblioteca).
+- Avisos e fiabilidade: botão «Guardar» com o tamanho normal.
+- Atualização testada de ponta a ponta: instalação da 1.40 com dados, `update.sh` da 1.43, base de dados migrada (colunas novas acrescentadas), dados mantidos e `/healthz` a responder.
+
 ## 1.43.20261128 — Pacotes refeitos com as correções do CI
 - Pacotes reconstruídos a partir do código que passou o CI completo (bandit, testes em Python 3.9, 3.11 e 3.13, compatibilidade do agente 3.8–3.13, Windows e macOS).
 - Sem alterações funcionais face à 1.42: dois avisos do bandit justificados (`nosec`) no transporte SSH e na instalação remota do agente, e o teste do `ansible-doctor` independente das bibliotecas `paramiko`/`impacket`.

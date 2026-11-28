@@ -3,7 +3,7 @@
 <div class="actions"><h1>Fiabilidade de patches e avisos conhecidos</h1><span class="spacer"></span><a class="btn sec" href="{{ url_for('patching.patches_list') }}">Patches</a></div>
 <div class="panel"><h2>Partilha anónima de telemetria</h2>
 <p class="muted small">Quando ativa, os resultados (sucesso/falha/rollback) das aplicações desta organização contribuem para uma taxa de sucesso <b>agregada entre organizações</b> por patch, usada pelo Patch Intelligence (verde/atenção/suspenso). Nunca são partilhados nomes, ativos nem valores por organização; o agregado só é mostrado com pelo menos {{ min_tenants }} organizações e {{ min_reports }} aplicações, e só às organizações que também partilham.</p>
-<form method="post" class="row">{{ csrf() }}<input type="hidden" name="act" value="share"><label><input type="checkbox" name="share" value="1" {{ 'checked' if tenant.share_telemetry }} {{ 'disabled' if not current_user.can_manage }}> Partilhar telemetria de patches (opt-in)</label>
+<form method="post" class="actions">{{ csrf() }}<input type="hidden" name="act" value="share"><label><input type="checkbox" name="share" value="1" {{ 'checked' if tenant.share_telemetry }} {{ 'disabled' if not current_user.can_manage }}> Partilhar telemetria de patches (opt-in)</label>
 {% if current_user.can_manage %}<button class="btn">Guardar</button>{% endif %}</form></div>
 {% if current_user.can_manage %}<form method="post" class="panel"><h2>Registar problema conhecido</h2>{{ csrf() }}<input type="hidden" name="act" value="add">
 <div class="row"><div><label for="patch_uid">Patch (ID exato, ex. KB5031234 ou apt:openssl)</label><input id="patch_uid" name="patch_uid" required></div>
