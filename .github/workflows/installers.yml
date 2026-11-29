@@ -140,5 +140,6 @@ jobs:
           for f in all/*; do n="$(basename "$f")"; [ "$n" = SHA256SUMS ] && continue; cp "$f" "releases/$VER/$n"; done
           (cd "releases/$VER" && sha256sum $(ls -p | grep -v '/$' | grep -v SHA256SUMS) > SHA256SUMS)
           git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          for d in releases/*/; do d="${d%/}"; [ "$(basename "$d")" = "$VER" ] || git rm -rq --ignore-unmatch "$d"; done   # só a versão atual fica em releases/
           git add "releases/$VER"; git commit -m "Instaladores compilados nos SO de origem ($VER) [skip ci]" || exit 0
           git pull --rebase origin main && git push origin HEAD:main

@@ -1,6 +1,6 @@
 # Histórico de versões
 
-A numeração é `1.<n>.<AAAAMMDD>`. Os pacotes de cada versão estão em `releases/<versão>/` (com `SHA256SUMS`).
+A numeração é `1.<n>.<AAAAMMDD>`. Em `releases/<versão>/` (com `SHA256SUMS`) fica **apenas a versão atual**; as anteriores são removidas a cada nova versão (`packaging/prune_old_versions.sh`) e continuam acessíveis no histórico do git.
 
 ## 1.46.20261129 — Pacotes e instaladores refeitos
 - Pacotes e instaladores nativos (.deb, .rpm, .pkg, .exe) reconstruídos a partir do código que passou o CI completo. Sem alterações funcionais face à 1.45.
