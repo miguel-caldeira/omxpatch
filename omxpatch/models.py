@@ -317,6 +317,8 @@ class Asset(TimestampMixin, db.Model):
     cyberark_role = db.Column(db.String(8), default="")         # componente CyberArk: vault | cpm | psm | psmp
     credential_id = db.Column(db.Integer, db.ForeignKey("ansible_credentials.id"), nullable=True)   # credencial usada pelo motor Ansible
     fw_enforce = db.Column(db.Boolean, default=False, nullable=False)   # firewall onde os controlos compensatórios de rede são aplicados
+    ssh_fingerprint = db.Column(db.String(100), default="")          # chave SSH do equipamento fixada (SHA256:…): mudança = ligação recusada até ser aceite
+    ssh_key_at = db.Column(db.DateTime, nullable=True)
     connect_address = db.Column(db.String(255), default="")        # endereço (IP ou nome interno) com que o servidor se liga SEM agente; nunca é reescrito pela descoberta
     ansible_transport = db.Column(db.String(8), default="")     # "" = direto (SSH/WinRM) | "agent" = o agente executa os comandos do Ansible (procuração)
     maintenance_group = db.Column(db.String(120), default="")
@@ -688,6 +690,8 @@ class Campaign(TimestampMixin, db.Model):
     emergency = db.Column(db.Boolean, default=False, nullable=False)
     deadline_at = db.Column(db.DateTime, nullable=True)           # I3: depois do prazo ignora as janelas (nunca as congelações)
     require_preflight = db.Column(db.Boolean, default=False, nullable=False)   # só instala após simulação prévia sem bloqueios
+    pre_script = db.Column(db.Text, default="")                   # corre ANTES de instalar (falhar = não instala); só com PATCH_SCRIPTS_ENABLED
+    post_script = db.Column(db.Text, default="")                  # corre DEPOIS de instalar com sucesso (falhar = aviso)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     started_at = db.Column(db.DateTime, nullable=True)
     finished_at = db.Column(db.DateTime, nullable=True)

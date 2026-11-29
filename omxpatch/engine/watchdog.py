@@ -13,7 +13,7 @@ from ..models import Agent, Task, Tenant, utcnow
 log = logging.getLogger("omxpatch.watchdog")
 
 # minutos máximos «em execução» por tipo de tarefa sem agente (as não listadas usam ANSIBLE_TASK_TIMEOUT_MINUTES)
-RUN_LIMITS = {"inventory": 15, "agent_inst": 20, "net_assess": 30, "os_update": 150, "sw_update": 150, "cyb_upgrade": 270}
+RUN_LIMITS = {"inventory": 15, "simulate": 15, "agent_inst": 20, "net_assess": 30, "os_update": 150, "sw_update": 150, "cyb_upgrade": 270}
 WORKER_STALE_FACTOR = 4                                 # o worker conta como parado se não completa um ciclo em 4× o intervalo (mín. 3 min)
 
 

@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.53.20261129
+# Referência técnica — OMXPatch 1.54.20261129
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
@@ -38,6 +38,8 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `UPDATES_AUTO_DOWNLOAD` | `[server] updates_auto_download` | sim |
 | `UPDATES_DOWNLOAD_PER_TICK` | `[server] updates_download_per_tick` | `3` |
 | `UPDATES_MAX_DOWNLOAD_MB` | `[server] updates_max_download_mb` | `1024` |
+| `PATCH_SCRIPTS_ENABLED` | `[server] patch_scripts_enabled` | não |
+| `REPORT_EMAIL_DAYS` | `[server] report_email_days` | `0` |
 | `CATALOG_ENABLED` | `[server] catalog_enabled` | sim |
 | `CATALOG_SYNC_HOURS` | `[server] catalog_sync_hours` | `12` |
 | `UPDATES_ALLOW_UNHASHED` | `[server] updates_allow_unhashed` | não |
@@ -369,6 +371,7 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | main | `/assets/<int:asset_id>/delete` | POST | admin |
 | main | `/assets/<int:asset_id>/inventory` | POST | admin/user |
 | main | `/assets/<int:asset_id>/updates-scan` | POST | admin/user |
+| main | `/assets/<int:asset_id>/ssh-key/forget` | POST | admin |
 | main | `/assets/discover` | POST | admin |
 | main | `/assets/import` | POST | admin |
 | main | `/exposures` | GET | qualquer utilizador autenticado |
@@ -400,6 +403,7 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | patching | `/campaigns/<int:campaign_id>` | GET | qualquer utilizador autenticado |
 | patching | `/campaigns/<int:campaign_id>/<action>` | POST | admin/user |
 | patching | `/tasks/<int:task_id>` | GET | qualquer utilizador autenticado |
+| patching | `/tasks/<int:task_id>/rollback` | POST | admin/user |
 | patching | `/tasks/<int:task_id>/retry` | POST | admin/user |
 | patching | `/windows` | GET,POST | admin/user/auditor |
 | patching | `/windows/blackout` | POST | admin |
@@ -420,6 +424,8 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | plans | `/plans/<int:plan_id>/<action>` | POST | admin/user |
 | plans | `/plans/items/<int:item_id>` | GET | qualquer utilizador autenticado |
 | plans | `/plans/items/<int:item_id>/revert` | POST | admin |
+| reports | `/reports` | GET | qualquer utilizador autenticado |
+| reports | `/reports/<kind>` | GET | qualquer utilizador autenticado |
 | secops | `/controls` | GET | qualquer utilizador autenticado |
 | secops | `/controls/<int:control_id>` | GET | qualquer utilizador autenticado |
 | secops | `/exposures/<int:exposure_id>/controls/propose` | POST | admin/user |

@@ -63,7 +63,8 @@ def create_campaign(tenant: Tenant, patch: Patch, name: str, scope: dict, user=N
                     start_at: datetime | None = None, use_wol: bool = False, bandwidth_kbps: int = 0,
                     reboot_policy: str = "if_needed", emergency: bool = False, origin: str = "manual",
                     run_id: int | None = None, force: bool = False, auto_promote: bool = True,
-                    respect_windows: bool = True, require_preflight: bool = False, deadline_at: datetime | None = None) -> Campaign:
+                    respect_windows: bool = True, require_preflight: bool = False, deadline_at: datetime | None = None,
+                    pre_script: str = "", post_script: str = "") -> Campaign:
     if patch.tenant_id != tenant.id:
         raise PatchBlocked("Patch de outra organização")
     if patch.status != "approved":
@@ -71,6 +72,7 @@ def create_campaign(tenant: Tenant, patch: Patch, name: str, scope: dict, user=N
     intel = patch_mod.intelligence(patch)
     if intel["level"] == "hold" and not force:
         raise PatchBlocked("Patch Intelligence recomenda não aplicar: " + " ".join(intel["reasons"]))
+    pre_script, post_script = check_scripts(pre_script, post_script)
     assets = resolve_scope(tenant, scope, patch)
     if not assets:
         raise PatchBlocked("Nenhum ativo em âmbito para este patch.")
@@ -80,10 +82,27 @@ def create_campaign(tenant: Tenant, patch: Patch, name: str, scope: dict, user=N
                  bandwidth_kbps=max(0, int(bandwidth_kbps or current_app.config["BANDWIDTH_DEFAULT_KBPS"] or 0)),
                  reboot_policy=reboot_policy if reboot_policy in ("none", "if_needed", "force") else "if_needed",
                  emergency=emergency, origin=origin, run_id=run_id, auto_promote=auto_promote,
-                 respect_windows=respect_windows, require_preflight=require_preflight, deadline_at=deadline_at, created_by_id=getattr(user, "id", None))
+                 respect_windows=respect_windows, require_preflight=require_preflight, deadline_at=deadline_at, created_by_id=getattr(user, "id", None),
+                 pre_script=pre_script, post_script=post_script)
     db.session.add(c)
     db.session.flush()
     return c
+
+
+MAX_SCRIPT = 4000
+
+
+def check_scripts(pre: str, post: str) -> tuple[str, str]:
+    """Valida os scripts de uma campanha. Executam código nos equipamentos: desligado por omissão e com limites."""
+    pre, post = (pre or "").replace("\r\n", "\n").strip(), (post or "").replace("\r\n", "\n").strip()
+    if not pre and not post:
+        return "", ""
+    if not current_app.config.get("PATCH_SCRIPTS_ENABLED"):
+        raise PatchBlocked("Os scripts antes/depois da instalação estão desativados (PATCH_SCRIPTS_ENABLED). Um administrador ativa-os em Sistema → Configuração.")
+    for name, body in (("pré-script", pre), ("pós-script", post)):
+        if len(body) > MAX_SCRIPT or "\x00" in body:
+            raise PatchBlocked(f"O {name} tem de ter no máximo {MAX_SCRIPT} caracteres e não pode conter bytes nulos.")
+    return pre, post
 
 
 def ring_sequence(campaign: Campaign, tenant: Tenant) -> list[int]:
@@ -208,7 +227,8 @@ def patch_payload(c: Campaign, patch: Patch, asset: Asset) -> dict:
             "sha256": patch.sha256, "has_file": bool(patch.local_file), "download_url": patch.download_url if not patch.local_file else "",
             "reboot_policy": c.reboot_policy, "bandwidth_kbps": c.bandwidth_kbps, "cves": patch.cve_list,
             "emergency": c.emergency, "os_family": asset.os_family, "product": patch.product, "size_bytes": int(patch.size_bytes or 0),
-            "reboot_required": bool(patch.reboot_required), "reboot_notice_min": reboot_notice(asset.tenant_id)}
+            "reboot_required": bool(patch.reboot_required), "reboot_notice_min": reboot_notice(asset.tenant_id),
+            "pre_script": getattr(c, "pre_script", "") or "", "post_script": getattr(c, "post_script", "") or ""}
 
 
 def create_ring_tasks(c: Campaign, tenant: Tenant, ring: int) -> int:
@@ -415,6 +435,9 @@ def complete_task(task: Task, report: dict) -> Task:
     elif task.type == "simulate":
         from . import preflight
         preflight.on_report(task, report)
+    elif task.type == "rollback":
+        from . import rollback
+        rollback.on_report(task, report)
     elif task.type in ("os_update", "sw_update", "cyb_upgrade", "net_assess"):
         from . import ansible_engine
         ansible_engine.on_result(task, report)

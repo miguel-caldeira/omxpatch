@@ -298,6 +298,24 @@ def asset_updates_scan(asset_id: int):
     return redirect(url_for("main.asset_detail", asset_id=asset.id))
 
 
+@bp.route("/assets/<int:asset_id>/ssh-key/forget", methods=["POST"])
+@login_required
+@roles_required("admin")
+def asset_ssh_key_forget(asset_id: int):
+    """Esquecer a chave SSH fixada do equipamento (reinstalação legítima): a próxima ligação fixa a nova."""
+    from ..engine import agent_deploy
+    asset = get_scoped_or_404(Asset, asset_id)
+    if not request.form.get("confirm_ok"):
+        flash("Confirme a caixa «OK»: só esqueça a chave se souber que o equipamento foi reinstalado ou mudou de chave.", "danger")
+        return redirect(url_for("main.asset_detail", asset_id=asset.id))
+    old = asset.ssh_fingerprint
+    n = agent_deploy.forget_host_key(asset)
+    audit("asset_ssh_key_forgotten", f"{asset.name}: {old or '—'} ({n} linha(s) do known_hosts)")
+    db.session.commit()
+    flash("Chave SSH esquecida: a próxima ligação fixa a chave que o equipamento apresentar.", "success")
+    return redirect(url_for("main.asset_detail", asset_id=asset.id))
+
+
 @bp.route("/assets/discover", methods=["POST"])
 @login_required
 @roles_required("admin")

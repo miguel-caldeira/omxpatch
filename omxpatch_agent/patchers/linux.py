@@ -64,6 +64,26 @@ def apply(p: dict, download) -> dict:
             "reboot_pending": reboot}
 
 
+def rollback(p: dict) -> dict:
+    """Volta à versão anterior do pacote (apt: pacote=versão; dnf: downgrade; zypper: --oldpackage) e confirma a versão."""
+    import re
+    pkg, ver = check_pkg(p.get("package") or ""), str(p.get("target_version") or "")
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9.+:~_\-]{0,100}$", ver):
+        raise PatchError(f"Versão anterior inválida: {ver!r}")
+    mgr = _manager()
+    before = installed_version(pkg)
+    if mgr == "apt-get":
+        r = run(["apt-get", "install", "-y", "-q", "--allow-downgrades", f"{pkg}={ver}"], 3600, env=APT_ENV)
+    elif mgr in ("dnf", "yum"):
+        r = run([mgr, "downgrade", "-y", f"{pkg}-{ver}"], 3600)
+    else:
+        r = run(["zypper", "--non-interactive", "install", "--oldpackage", f"{pkg}={ver}"], 3600)
+    after = installed_version(pkg)
+    ok = r.ok and after == ver
+    out = r.out + f"\n\nVersão: {before or '—'} → {after or '—'} (pretendida {ver})"
+    return {"status": "succeeded" if ok else "failed", "output": out, "installed_version": after, "previous_version": before, "reboot_pending": reboot_required()}
+
+
 # --------------------------------------------------------------------------- simulação (sem instalar)
 REBOOT_HINT = ("linux-image", "kernel", "glibc", "libc6", "systemd", "openssl", "libssl", "dbus", "linux-firmware")
 

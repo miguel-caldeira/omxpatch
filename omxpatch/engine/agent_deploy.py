@@ -31,6 +31,36 @@ def _conn(asset: Asset) -> tuple[str, dict]:
     return kind, v
 
 
+def remember_key(asset_id):
+    """Devolve a função que fixa no ativo a chave SSH vista na 1.ª ligação (TOFU)."""
+    if not asset_id:
+        return None
+
+    def fn(fp: str) -> None:
+        from ..models import utcnow
+        Asset.query.filter_by(id=asset_id, ssh_fingerprint="").update({"ssh_fingerprint": fp, "ssh_key_at": utcnow()}, synchronize_session=False)
+    return fn
+
+
+def forget_host_key(asset: Asset) -> int:
+    """Esquece a chave SSH fixada (e as linhas do known_hosts desse endereço): a próxima ligação fixa a que o equipamento apresentar."""
+    from . import ansible_runner
+    asset.ssh_fingerprint, asset.ssh_key_at = "", None
+    kh = ansible_runner.ansible_home() / "known_hosts"
+    removed = 0
+    if kh.is_file():
+        host = asset.address
+        keep = []
+        for ln in kh.read_text(encoding="utf-8", errors="replace").splitlines():
+            names = ln.split(" ", 1)[0].split(",")
+            if any(n == host or n.startswith(f"[{host}]:") for n in names):
+                removed += 1
+            else:
+                keep.append(ln)
+        kh.write_text("\n".join(keep) + ("\n" if keep else ""), encoding="utf-8")
+    return removed
+
+
 def _transport(kind: str, v: dict):
     from . import ansible_runner
     host = v.get("ansible_host")
@@ -38,7 +68,8 @@ def _transport(kind: str, v: dict):
         return make_transport("wmi", host=host, user=v.get("ansible_user", ""), password=v.get("ansible_password", ""), domain=v.get("omx_domain", ""), timeout=30)
     return make_transport("ssh", host=host, user=v.get("ansible_user", ""), password=v.get("ansible_password", ""), key_pem=v.get("__ssh_key__", ""),
                           passphrase=v.get("ansible_ssh_private_key_passphrase", ""), port=int(v.get("ansible_port") or 22),
-                          known_hosts=str(ansible_runner.ansible_home() / "known_hosts"), accept_new="accept-new" in str(v.get("ansible_ssh_common_args", "")), timeout=20)
+                          known_hosts=str(ansible_runner.ansible_home() / "known_hosts"), accept_new="accept-new" in str(v.get("ansible_ssh_common_args", "")), timeout=20,
+                          expected_fingerprint=v.get("omx_ssh_fp", ""), on_key=remember_key(v.get("omx_asset_id")))
 
 
 def _os_kind(asset: Asset) -> str:

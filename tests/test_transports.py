@@ -185,3 +185,39 @@ def test_ansible_modules_run_over_the_wmi_connection(tmp_path):
     (tmp_path / "inv.json").write_text(json.dumps(inv))
     r = subprocess.run([exe, "-i", str(tmp_path / "inv.json"), str(pb)], capture_output=True, text=True, env=env, timeout=240)
     assert r.returncode != 0 and "UNREACHABLE" in r.stdout + r.stderr and "recusados" in r.stdout + r.stderr
+
+
+@needs_sshd
+def test_ssh_host_key_is_pinned_per_asset_and_a_changed_key_is_refused(app, tenant, sshd, tmp_path, monkeypatch):
+    """1.ª ligação fixa a chave (TOFU); a seguinte exige a mesma; uma chave diferente é recusada com as duas impressões digitais."""
+    from omxpatch.engine import agent_deploy, ansible_runner
+    from omxpatch.extensions import db
+    from omxpatch.models import Asset
+    from omxpatch.transports import ConnectError
+    monkeypatch.setattr(ansible_runner, "ansible_home", lambda: tmp_path)
+    from omxpatch.transports.ssh import SSHTransport
+    with app.app_context():
+        a = Asset(tenant_id=tenant.id, uid="pin1", name="pin1", ip="127.0.0.1", os_family="linux")
+        db.session.add(a)
+        db.session.flush()
+
+        def conn(expected="", **kw):
+            return SSHTransport("127.0.0.1", sshd["user"], password="Senha-Teste-1", port=sshd["port"], known_hosts=str(tmp_path / "known_hosts"), accept_new=True, timeout=10,
+                                expected_fingerprint=expected, on_key=agent_deploy.remember_key(a.id), **kw)
+        with conn() as t:
+            t.connect()
+            fp = t.fingerprint
+        db.session.expire_all()
+        assert fp.startswith("SHA256:") and db.session.get(Asset, a.id).ssh_fingerprint == fp and db.session.get(Asset, a.id).ssh_key_at
+        db.session.refresh(a)
+        with conn(a.ssh_fingerprint) as t:                                # a mesma chave: aceite
+            t.connect()
+        bad = "SHA256:" + "A" * 43
+        try:
+            with conn(bad) as t:
+                t.connect()
+            raise AssertionError("devia ter recusado")
+        except ConnectError as exc:
+            assert "MUDOU" in str(exc) and bad in str(exc) and fp in str(exc) and "Esquecer chave SSH" in str(exc)
+        (tmp_path / "known_hosts").write_text("127.0.0.1 ssh-rsa AAAA\n[127.0.0.1]:%d ssh-ed25519 BBBB\nother ssh-rsa CCCC\n" % sshd["port"])
+        assert agent_deploy.forget_host_key(a) == 2 and a.ssh_fingerprint == ""

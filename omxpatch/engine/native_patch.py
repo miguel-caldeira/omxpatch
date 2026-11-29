@@ -27,7 +27,7 @@ def supports(task: Task) -> bool:
     """A tarefa tem implementação nativa (SSH/WMI)? Se não, usa-se o Ansible (ou o agente)."""
     a, p = task.asset, task.payload_data
     win = a.os_family == "windows"
-    if task.type == "validate":
+    if task.type in ("validate", "simulate", "rollback"):
         return a.os_family in ("windows", "linux")
     if task.type == "patch":
         inst = str(p.get("installer") or "").lower()
@@ -38,6 +38,46 @@ def supports(task: Task) -> bool:
             return True
         return win and scope == "os" and task.type == "os_update"
     return False
+
+
+# --------------------------------------------------------------------------- scripts antes/depois (campanha)
+
+
+def _script_cmd(t, kind: str, script: str) -> tuple[int, str]:
+    """Executa um script da campanha no equipamento: ``sh -c`` (SSH, com o sudo do transporte) ou PowerShell (WMI, por ficheiro temporário)."""
+    if kind == "linux":
+        from .native_exec import _Remote
+        r = _Remote(t).run(["sh", "-c", script], 900)
+        return r.rc, r.out[-3000:]
+    ident = uuid.uuid4().hex[:10]
+    ps = rf"C:\Windows\Temp\omx-script-{ident}.ps1"
+    _put_text(t, ps, script)
+    try:
+        r = t.run(f'powershell -NoProfile -ExecutionPolicy Bypass -File "{ps}"', timeout=900)
+        return r.rc, (r.out + r.err)[-3000:]
+    finally:
+        try:
+            t.run(f'del /f /q "{ps}"', timeout=30)
+        except TransportError:
+            pass
+
+
+def with_scripts(t, kind: str, p: dict, install) -> dict:
+    """Pré-script (falhar = não instala) → instalação → pós-script (falhar = aviso, o patch fica instalado)."""
+    pre, post = str(p.get("pre_script") or "").strip(), str(p.get("post_script") or "").strip()
+    log = ""
+    if pre:
+        rc, out = _script_cmd(t, kind, pre)
+        if rc != 0:
+            return {"status": "failed", "pre_script_failed": True, "output": f"Pré-script falhou (código {rc}): o patch NÃO foi instalado.\n{out}"}
+        log += f"Pré-script ok.\n{out}\n" if out.strip() else "Pré-script ok.\n"
+    rep = install()
+    if post and rep.get("status") == "succeeded":
+        rc, out = _script_cmd(t, kind, post)
+        rep["post_script_ok"] = rc == 0
+        log += (f"\n⚠ Pós-script falhou (código {rc}); o patch ficou instalado.\n{out}" if rc != 0 else f"\nPós-script ok.\n{out}")
+    rep["output"] = log + rep.get("output", "") if pre and not post else (log + "\n" + rep.get("output", "") if log else rep.get("output", ""))
+    return rep
 
 
 # --------------------------------------------------------------------------- Linux
@@ -360,6 +400,182 @@ def windows_os_update(t, p: dict) -> dict:
 # --------------------------------------------------------------------------- entrada
 
 
+# --------------------------------------------------------------------------- reverter um patch (sem agente)
+
+VER_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+:~_\-]{0,100}$")
+
+
+def linux_rollback(t, p: dict) -> dict:
+    """Volta à versão anterior do pacote (apt: pacote=versão; dnf: downgrade; zypper: --oldpackage) e confirma a versão."""
+    from .native_exec import _Remote
+    rem = _Remote(t)
+    if why := _need_root(rem):
+        return {"status": "failed", "output": why}
+    pkg, ver = str(p.get("package") or p.get("uid") or ""), str(p.get("target_version") or "")
+    if not SAFE_PKG.match(pkg) or not VER_OK.match(ver):
+        return {"status": "failed", "output": f"Pacote ou versão inválidos: {pkg[:60]!r} / {ver[:60]!r}"}
+    mgr = _mgr(rem)
+    if not mgr:
+        return {"status": "failed", "output": "Nenhum gestor de pacotes suportado no equipamento (apt, dnf/yum, zypper)."}
+    before = _version(rem, mgr, pkg)
+    if mgr == "apt-get":
+        cmd, env = ["apt-get", "install", "-y", "-q", "--allow-downgrades", f"{pkg}={ver}"], APT_ENV
+    elif mgr in ("dnf", "yum"):
+        cmd, env = [mgr, "downgrade", "-y", f"{pkg}-{ver}"], {}
+    else:
+        cmd, env = ["zypper", "--non-interactive", "install", "--oldpackage", f"{pkg}={ver}"], {}
+    r = rem.run(cmd, 3600, env=env)
+    after = _version(rem, mgr, pkg)
+    ok = r.rc == 0 and after == ver
+    out = r.out[-6000:] + f"\n\nVersão: {before or '—'} → {after or '—'} (pretendida {ver})"
+    if not ok:
+        out = ("A versão anterior não está disponível nos repositórios ou o gestor recusou. " if r.rc else "A versão instalada não é a pretendida. ") + out
+    return {"status": "succeeded" if ok else "failed", "installed_version": after, "previous_version": before, "reboot_pending": False, "output": out}
+
+
+def windows_rollback(t, p: dict) -> dict:
+    """Desinstala o KB do Windows Update (wusa /uninstall). 2359302 = o KB já não está instalado; 3010 = reinício necessário."""
+    kb = str(p.get("package") or p.get("uid") or "")
+    if not KB_RE.match(kb):
+        return {"status": "failed", "output": "No Windows só se reverte um KB (KB1234567). MSI/EXE não têm reversão genérica."}
+    r = t.run(f"wusa /uninstall /kb:{kb[2:]} /quiet /norestart", timeout=3600)
+    ok = r.rc in (0, 3010, 2359302)
+    note = {0: "KB desinstalado.", 3010: "KB desinstalado: é preciso reiniciar para concluir.", 2359302: "O KB já não estava instalado."}.get(r.rc, f"wusa terminou com o código {r.rc}: alguns KB (atualizações cumulativas ou de servicing) não são desinstaláveis.")
+    return {"status": "succeeded" if ok else "failed", "installed_version": "", "previous_version": kb, "reboot_pending": r.rc == 3010, "output": note + "\n" + (r.out + r.err).strip()[-1500:]}
+
+
+# --------------------------------------------------------------------------- simulação prévia (sem instalar)
+
+
+def _chk(cid: str, label: str, status: str, detail: str = "") -> dict:
+    return {"id": cid, "label": label, "status": status, "detail": detail}
+
+
+def linux_simulate(t, p: dict) -> dict:
+    """Pré-voo por SSH, sem agente: privilégios, espaço, reinício pendente e *dry-run* real do gestor de pacotes (apt-get -s, dnf, zypper --dry-run)."""
+    from omxpatch_agent.patchers.linux import parse_apt_sim
+
+    from .native_exec import _Remote
+    rem = _Remote(t)
+    checks = [_chk("privileges", "Privilégios de administrador (root ou sudo sem palavra-passe)", "block" if _need_root(rem) else "ok", _need_root(rem))]
+    pkg = str(p.get("package") or p.get("uid") or "")
+    pred: dict = {"installer": p.get("installer")}
+    mgr = _mgr(rem)
+    if not SAFE_PKG.match(pkg):
+        checks.append(_chk("applicability", "Simulação do gestor de pacotes", "block", f"Nome de pacote inválido: {pkg[:80]!r}"))
+        return {"status": "succeeded", "checks": checks, "predicted": pred, "output": "pacote inválido"}
+    if not mgr:
+        checks.append(_chk("applicability", "Simulação do gestor de pacotes", "block", "Nenhum gestor suportado (apt, dnf/yum, zypper)"))
+        return {"status": "succeeded", "checks": checks, "predicted": pred, "output": "sem gestor"}
+    before = _version(rem, mgr, pkg)
+    pred["version_before"] = before or None
+    if not before:
+        pred["noop"] = True
+        checks.append(_chk("applicability", "Pacote instalado", "info", f"{pkg} não está instalado neste equipamento"))
+    elif mgr == "apt-get":
+        r = rem.run(["apt-get", "-s", "install", "--only-upgrade", pkg], 300, env=APT_ENV)
+        d = parse_apt_sim(r.out, pkg)
+        if r.rc != 0:
+            checks.append(_chk("applicability", "Simulação (apt-get -s)", "block", r.out.strip()[-200:]))
+        elif d["target"] is None:
+            pred["noop"] = True
+            checks.append(_chk("applicability", "Simulação (apt-get -s)", "info", "Já está na versão mais recente disponível nos repositórios configurados"))
+        else:
+            pred["version_after"], pred["changes"] = d["target"]["new"], d["others"]
+            checks.append(_chk("applicability", "Simulação (apt-get -s)", "ok", f"{d['target']['old']} → {d['target']['new']}"))
+            if d["others"]:
+                checks.append(_chk("dependencies", "Outros pacotes afetados", "info", f"{len(d['others'])}: " + ", ".join(d["others"][:8])))
+            if d["removed"]:
+                checks.append(_chk("removals", "Remoção de pacotes", "block", "A atualização removeria: " + ", ".join(d["removed"][:8])))
+    elif mgr in ("dnf", "yum"):
+        r = rem.run([mgr, "-q", "check-update", pkg], 300)
+        if r.rc == 100:
+            line = next((ln.split() for ln in r.out.splitlines() if ln.split() and ln.split()[0].split(".")[0] == pkg), [])
+            pred["version_after"] = line[1] if len(line) > 1 else None
+            checks.append(_chk("applicability", f"Simulação ({mgr} check-update)", "ok", f"{before} → {pred['version_after'] or '?'}"))
+        elif r.rc == 0:
+            pred["noop"] = True
+            checks.append(_chk("applicability", f"Simulação ({mgr} check-update)", "info", "Já está na versão mais recente"))
+        else:
+            checks.append(_chk("applicability", f"Simulação ({mgr} check-update)", "block", r.out.strip()[-200:]))
+    else:
+        r = rem.run(["zypper", "--non-interactive", "--quiet", "update", "--dry-run", pkg], 300)
+        if r.rc != 0:
+            checks.append(_chk("applicability", "Simulação (zypper --dry-run)", "block", r.out.strip()[-200:]))
+        elif not r.out.strip() or "nothing to do" in r.out.lower():
+            pred["noop"] = True
+            checks.append(_chk("applicability", "Simulação (zypper --dry-run)", "info", "Nada a atualizar"))
+        else:
+            checks.append(_chk("applicability", "Simulação (zypper --dry-run)", "ok", r.out.strip().splitlines()[-1][:160]))
+    df = rem.run(["df", "-Pm", "/"], 30)
+    try:
+        free_mb = int(df.out.strip().splitlines()[-1].split()[3])
+        need = max(1024, int(p.get("size_bytes") or 0) * 3 // (1024 * 1024))
+        checks.append(_chk("disk_space", "Espaço em disco", "block" if free_mb < need else "ok", f"Livre {free_mb / 1024:.1f} GB; necessário ≥ {need / 1024:.1f} GB"))
+    except (ValueError, IndexError):
+        checks.append(_chk("disk_space", "Espaço em disco", "info", "não foi possível determinar"))
+    pend = _reboot_needed(t)
+    checks.append(_chk("pending_reboot", "Reinício pendente", "warn" if pend else "ok", "Há um reinício pendente: a instalação pode ficar incompleta até reiniciar" if pend else ""))
+    pred["reboot"] = bool(p.get("reboot_required")) or any(h in pkg.lower() for h in ("kernel", "linux-image", "glibc", "libc6", "systemd", "dbus"))
+    if pred["reboot"]:
+        policy = p.get("reboot_policy", "if_needed")
+        checks.append(_chk("reboot_prediction", "Reinício previsto", "warn" if policy == "none" else "info",
+                           "O patch exige reinício; a política é «nunca» — ficará pendente" if policy == "none" else f"O patch exige reinício (política: {policy})"))
+    return {"status": "succeeded", "checks": checks, "predicted": pred, "output": "; ".join(f"{c['id']}={c['status']}" for c in checks)}
+
+
+_PS_SIM = r"""
+$o = @{}
+try { $o.admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch { $o.admin = $null }
+try { $o.free_mb = [int]((Get-PSDrive -Name C).Free / 1MB) } catch { $o.free_mb = $null }
+$o.reboot = ((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'))
+$kb = '@@KB@@'
+if ($kb) { try { $o.kb_installed = [bool](Get-HotFix -Id $kb -ErrorAction SilentlyContinue) } catch { $o.kb_installed = $false } }
+$o.wuauserv = (Get-Service wuauserv -ErrorAction SilentlyContinue).Status.ToString()
+$o | ConvertTo-Json -Compress | Out-File -Encoding utf8 '@@OUT@@'
+"""
+
+
+def windows_simulate(t, p: dict) -> dict:
+    """Pré-voo por WMI, sem agente: administrador, espaço em C:, reinício pendente, KB já instalado e serviço Windows Update."""
+    inst = str(p.get("installer") or "wua").lower()
+    pkg = str(p.get("package") or "")
+    kb = pkg.upper() if KB_RE.match(pkg) else ""
+    ident = uuid.uuid4().hex[:10]
+    ps, out = rf"C:\Windows\Temp\omx-ws-{ident}.ps1", rf"C:\Windows\Temp\omx-ws-{ident}.json"
+    _put_text(t, ps, _PS_SIM.replace("@@KB@@", kb).replace("@@OUT@@", out))
+    try:
+        t.run(f'powershell -NoProfile -ExecutionPolicy Bypass -File "{ps}"', timeout=300)
+        try:
+            d = json.loads(t.get(out).decode("utf-8-sig", "replace"))
+        except (TransportError, ValueError):
+            return {"status": "failed", "output": "O PowerShell não devolveu o resultado da simulação."}
+    finally:
+        try:
+            t.run(f'del /f /q "{ps}" "{out}"', timeout=30)
+        except TransportError:
+            pass
+    pred: dict = {"installer": inst, "version_before": None, "version_after": p.get("version_fixed") or None}
+    checks = [_chk("privileges", "Privilégios de administrador", "ok" if d.get("admin") else "block", "" if d.get("admin") else "A conta não é administrador local: não consegue instalar")]
+    if kb and d.get("kb_installed"):
+        pred["noop"] = True
+        checks.append(_chk("applicability", f"{kb} já instalado", "info", "O KB já consta nas atualizações instaladas"))
+    elif inst in ("msi", "exe") and not p.get("has_file"):
+        checks.append(_chk("applicability", "Instalador no repositório", "block", "O instalador ainda não foi descarregado para o repositório do servidor"))
+    else:
+        checks.append(_chk("applicability", "Aplicabilidade", "info", "KB por instalar" if kb else f"Instalador {inst}: a aplicabilidade é decidida pelo próprio instalador"))
+    free = d.get("free_mb")
+    if free is not None:
+        need = max(2048, int(p.get("size_bytes") or 0) * 3 // (1024 * 1024))
+        checks.append(_chk("disk_space", "Espaço em C:", "block" if free < need else "ok", f"Livre {free / 1024:.1f} GB; necessário ≥ {need / 1024:.1f} GB"))
+    checks.append(_chk("pending_reboot", "Reinício pendente", "warn" if d.get("reboot") else "ok", "Há um reinício pendente: pode falhar até reiniciar" if d.get("reboot") else ""))
+    if inst == "wua":
+        st = str(d.get("wuauserv") or "")
+        checks.append(_chk("wuauserv", "Serviço Windows Update", "ok" if st else "warn", st or "serviço não encontrado"))
+    pred["reboot"] = bool(p.get("reboot_required")) or inst in ("wua", "msu")
+    return {"status": "succeeded", "checks": checks, "predicted": pred, "output": "; ".join(f"{c['id']}={c['status']}" for c in checks)}
+
+
 def run(task: Task) -> dict:
     from . import agent_deploy, native_exec
     asset = task.asset
@@ -372,18 +588,20 @@ def run(task: Task) -> dict:
     try:
         with t:
             if kind == "wmi":
-                fn = {"patch": windows_patch, "validate": windows_validate, "os_update": windows_os_update}.get(task.type)
+                fn = {"patch": windows_patch, "validate": windows_validate, "os_update": windows_os_update, "simulate": windows_simulate, "rollback": windows_rollback}.get(task.type)
             else:
-                fn = {"patch": linux_patch, "validate": linux_validate, "os_update": linux_os_update, "sw_update": linux_os_update}.get(task.type)
+                fn = {"patch": linux_patch, "validate": linux_validate, "os_update": linux_os_update, "sw_update": linux_os_update, "simulate": linux_simulate, "rollback": linux_rollback}.get(task.type)
             if fn is None:
                 return {"status": "failed", "output": f"Operação {task.type} sem implementação nativa para este sistema: use o agente ou ative o Ansible."}
-            if task.type == "patch" and task.patch is not None:
+            if task.type in ("patch", "simulate") and task.patch is not None:
                 from ..extensions import db
                 from ..models import Tenant
                 from . import patches
                 path = patches.local_path(task.patch, db.session.get(Tenant, task.tenant_id))
                 if path is not None:
                     p["local_file"] = str(path)
+            if task.type == "patch" and (p.get("pre_script") or p.get("post_script")):
+                return with_scripts(t, "windows" if kind == "wmi" else "linux", p, lambda: fn(t, p))
             return fn(t, p)
     except (AuthError, ConnectError, TransportError) as exc:
         return {"status": "failed", "output": native_exec._explain(exc, kind)}

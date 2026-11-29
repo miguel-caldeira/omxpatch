@@ -195,6 +195,14 @@ class Worker:
             except Exception as exc:  # noqa: BLE001
                 log.warning("Catálogo %s: %s", tenant.slug, exc)
                 db.session.rollback()
+        if int(cfg["REPORT_EMAIL_DAYS"]) > 0 and not cfg.get("TESTING") and due(f"job:report:{tenant.id}", float(cfg["REPORT_EMAIL_DAYS"]) * 1440, now):
+            try:
+                from .engine import reports
+                from .notifications import notify
+                notify(tenant, *reports.digest(tenant, now))
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Resumo por e-mail %s: %s", tenant.slug, exc)
+                db.session.rollback()
         summary["ansible"] += self._run_ansible_tasks(tenant)
         for c in Campaign.query.filter(Campaign.tenant_id == tenant.id, Campaign.status.in_(("scheduled", "running"))):
             deploy.advance(c, tenant, now)

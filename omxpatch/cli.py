@@ -500,8 +500,24 @@ def cmd_lab_check(args) -> int:
     import tempfile
 
     from . import labcheck
-    tmp = tempfile.TemporaryDirectory(prefix="omxpatch-lab-")           # nada é gravado no servidor: base de dados, chaves e known_hosts ficam aqui e desaparecem no fim
-    app = _app(DATA_DIR=tmp.name, DATABASE_URL=f"sqlite:///{tmp.name}/lab.db", SQLALCHEMY_DATABASE_URI=f"sqlite:///{tmp.name}/lab.db", TESTING=False)
+    for stream in (sys.stdout, sys.stderr):                             # consolas Windows (cp1252) não imprimem ✔/✘: o relatório é sempre UTF-8
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    tmpdir = tempfile.mkdtemp(prefix="omxpatch-lab-")                   # nada é gravado no servidor: base de dados, chaves e known_hosts ficam aqui e desaparecem no fim
+    app = _app(DATA_DIR=tmpdir, DATABASE_URL=f"sqlite:///{tmpdir}/lab.db", SQLALCHEMY_DATABASE_URI=f"sqlite:///{tmpdir}/lab.db", TESTING=False)
+
+    def cleanup() -> None:                                              # no Windows a base SQLite tem de ser fechada antes de apagar (defeito apanhado no CI real)
+        import shutil
+        try:
+            with app.app_context():
+                from .extensions import db
+                db.session.remove()
+                db.engine.dispose()
+        except Exception:  # noqa: BLE001
+            pass
+        shutil.rmtree(tmpdir, ignore_errors=True)
     rep = labcheck.Report("OMXPatch — validação em equipamentos reais (só leitura)")
     with app.app_context():
         for kind, specs in (("ssh", args.linux), ("wmi", args.windows)):
@@ -509,11 +525,12 @@ def cmd_lab_check(args) -> int:
                 t = labcheck.parse_target(spec)
                 pw = t["password"] or args.password or (getpass.getpass(f"Palavra-passe de {t['user']}@{t['host']}: ") if not args.key else "")
                 key = Path(args.key).read_text() if args.key else ""
-                labcheck.check_host(rep, kind, t["host"], t["user"], pw, key, t["port"], args.domain, args.deep)
+                labcheck.check_host(rep, kind, t["host"], t["user"], pw, key, t["port"], args.domain, args.deep, args.apply)
         for spec in args.firewall or []:
             plat, _, rest = spec.partition("=")
             url, _, token = rest.partition("@")
             if plat not in ("fortios", "panos", "checkpoint") or not url.startswith("https://") or not token:
+                cleanup()
                 print(f"--firewall deve ser plataforma=https://host[:porta]@TOKEN (plataforma: fortios|panos|checkpoint): {spec!r}")
                 return 2
             labcheck.check_firewall(rep, plat, url, token, verify=not args.insecure)
@@ -521,14 +538,15 @@ def cmd_lab_check(args) -> int:
             url, _, token = args.omxvuln.partition("@")
             labcheck.check_omxvuln(rep, url, token, args.omxvuln_tenant, verify=not args.insecure)
     if not rep.rows:
+        cleanup()
         print("Nada a validar: indique --linux, --windows, --firewall e/ou --omxvuln (veja --help).")
         return 2
-    tmp.cleanup()
     print(rep.markdown())
     if args.out:
         Path(args.out + ".md").write_text(rep.markdown(), encoding="utf-8")
         Path(args.out + ".json").write_text(_json.dumps(rep.data(), ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"Relatório gravado em {args.out}.md e {args.out}.json (as palavras-passe e tokens não são gravados).")
+    cleanup()
     return 0 if rep.ok() else 1
 
 
@@ -587,7 +605,7 @@ def main(argv=None) -> int:
     lc.add_argument("--omxvuln", metavar="https://HOST@TOKEN", help="API do OMXVuln"); lc.add_argument("--omxvuln-tenant", default="")
     lc.add_argument("--password", default="", help="palavra-passe comum aos servidores (ou pedida)"); lc.add_argument("--key", default="", help="ficheiro da chave SSH privada")
     lc.add_argument("--domain", default=""); lc.add_argument("--deep", action="store_true", help="Windows: prova a permissão SYSTEM (cria e apaga uma tarefa agendada inofensiva)")
-    lc.add_argument("--insecure", action="store_true", help="não validar certificados HTTPS (só em laboratório)"); lc.add_argument("--out", default="", help="prefixo dos ficheiros do relatório")
+    lc.add_argument("--apply", action="store_true", help="Linux: ALTERA o equipamento — instala 1 atualização pendente e valida (só em VM/contentor descartável)"); lc.add_argument("--insecure", action="store_true", help="não validar certificados HTTPS (só em laboratório)"); lc.add_argument("--out", default="", help="prefixo dos ficheiros do relatório")
     lc.set_defaults(fn=cmd_lab_check)
     ad = sub.add_parser("ansible-doctor"); ad.add_argument("--fix", action="store_true"); ad.add_argument("--wheels", default=""); ad.add_argument("--collections", default=""); ad.set_defaults(fn=cmd_ansible_doctor)
     sub.add_parser("intel-sync").set_defaults(fn=cmd_intel_sync)

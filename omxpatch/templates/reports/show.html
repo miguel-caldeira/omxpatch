@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}{{ title }}{% endblock %}
+{% block content %}<h1>{{ title }}</h1><p class="small muted">{{ rows|length }} linha(s) · <a href="{{ url_for('reports.show', kind=kind, fmt='csv') }}">CSV</a> · use Imprimir → Guardar como PDF</p>
+<div class="panel"><table><tr>{% for h in headers.values() %}<th>{{ h }}</th>{% endfor %}</tr>
+{% for r in rows %}<tr>{% for k in headers %}<td class="small">{% if r[k] is sameas true %}sim{% elif r[k] is sameas false %}não{% else %}{{ r[k] }}{% endif %}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ headers|length }}" class="muted">Sem dados.</td></tr>{% endfor %}</table></div>{% endblock %}

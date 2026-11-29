@@ -40,6 +40,8 @@ DEFAULTS: dict[str, object] = {
     "UPDATES_SCAN_HOURS": 6,           # periodicidade da descoberta de atualizações nos agentes
     "UPDATES_AUTO_DOWNLOAD": True,     # descarregar proativamente para o repositório do servidor
     "UPDATES_DOWNLOAD_PER_TICK": 3, "UPDATES_MAX_DOWNLOAD_MB": 1024,
+    "PATCH_SCRIPTS_ENABLED": False,    # scripts antes/depois da instalação (executam código nos equipamentos): só com autorização explícita
+    "REPORT_EMAIL_DAYS": 0,            # resumo de patching por e-mail a cada N dias (0 = desligado)
     "CATALOG_ENABLED": True, "CATALOG_SYNC_HOURS": 12,   # catálogo de aplicações de terceiros sincronizado dos fabricantes
     "UPDATES_ALLOW_UNHASHED": False,   # só descarrega com SHA-256 anunciado pela origem (assinada)
     "UPDATES_ALLOW_HTTP_WITH_HASH": True,   # repositórios apt usam http: o SHA-256 do índice assinado garante a integridade
