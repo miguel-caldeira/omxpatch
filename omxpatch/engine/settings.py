@@ -74,6 +74,7 @@ CATALOG: dict[str, tuple] = {
     "RATE_ENROLL_PER_MIN": ("Registos por IP/minuto", "Segurança", "int", 0, 100000, True, "Proteção contra adivinhação de tokens e inundação; 0 = sem limite."),
     "RATE_AGENT_PER_MIN": ("Pedidos por agente/minuto", "Segurança", "int", 0, 100000, True, "0 = sem limite."),
     "PATCH_SCRIPTS_ENABLED": ("Permitir scripts antes/depois da instalação", "Patching", "bool", None, None, True, "Executam código como root/SYSTEM nos equipamentos. Só administradores os definem; fica auditado."),
+    "REPORT_EMAIL_DAYS": ("Resumo de patching por e-mail (dias; 0 = desligado)", "Patching", "int", 0, 90, True, "Enviado para os e-mails da organização (SMTP configurado)."),
     "CATALOG_ENABLED": ("Catálogo de terceiros sincronizado dos fabricantes", "Patching", "bool", None, None, True, "Chrome, Edge, Firefox, Node.js, 7-Zip, Notepad++, Git: última versão lida do site do fabricante."),
     "CATALOG_SYNC_HOURS": ("Sincronização do catálogo (h)", "Patching", "int", 1, 168, True, ""),
     "AGENT_BASE_URL": ("URL do servidor de agentes", "Agentes", "str", "url", None, True, "Vazio = automático (nome do certificado + porta). Usado nos scripts de instalação."),

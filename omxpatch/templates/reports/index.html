@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Relatórios{% endblock %}
+{% block content %}<h1>Relatórios de patching</h1>
+<p class="muted small">Exporte em CSV (Excel) ou abra a versão para imprimir e use «Guardar como PDF» do navegador.{% if days %} Resumo por e-mail a cada {{ days }} dia(s) para os endereços da organização (Administração → Organização).{% else %} Resumo periódico por e-mail desligado (<code>REPORT_EMAIL_DAYS</code>).{% endif %}</p>
+<div class="panel"><table><tr><th>Relatório</th><th>Linhas</th><th></th></tr>
+{% for k, (title, _fn, _h) in kinds.items() %}<tr><td>{{ title }}</td><td>{{ stats[k] }}</td><td><a class="btn sm" href="{{ url_for('reports.show', kind=k, fmt='csv') }}">CSV</a> <a class="btn sm sec" href="{{ url_for('reports.show', kind=k) }}">Ver / imprimir</a></td></tr>{% endfor %}</table></div>{% endblock %}
