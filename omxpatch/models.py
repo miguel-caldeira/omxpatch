@@ -317,6 +317,8 @@ class Asset(TimestampMixin, db.Model):
     cyberark_role = db.Column(db.String(8), default="")         # componente CyberArk: vault | cpm | psm | psmp
     credential_id = db.Column(db.Integer, db.ForeignKey("ansible_credentials.id"), nullable=True)   # credencial usada pelo motor Ansible
     fw_enforce = db.Column(db.Boolean, default=False, nullable=False)   # firewall onde os controlos compensatórios de rede são aplicados
+    ssh_fingerprint = db.Column(db.String(100), default="")          # chave SSH do equipamento fixada (SHA256:…): mudança = ligação recusada até ser aceite
+    ssh_key_at = db.Column(db.DateTime, nullable=True)
     connect_address = db.Column(db.String(255), default="")        # endereço (IP ou nome interno) com que o servidor se liga SEM agente; nunca é reescrito pela descoberta
     ansible_transport = db.Column(db.String(8), default="")     # "" = direto (SSH/WinRM) | "agent" = o agente executa os comandos do Ansible (procuração)
     maintenance_group = db.Column(db.String(120), default="")

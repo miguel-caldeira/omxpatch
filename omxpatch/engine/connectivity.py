@@ -8,7 +8,7 @@ from flask import current_app
 
 from ..models import Asset
 from ..transports import AuthError, ConnectError, TransportError
-from . import ansible_engine as eng, ansible_runner
+from . import agent_deploy, ansible_engine as eng, ansible_runner
 
 
 def _step(steps: list, name: str, ok: bool, detail: str = "", hint: str = "", warn: bool = False) -> bool:
@@ -126,10 +126,13 @@ def _ssh(steps, host, v, cfg, conn, platform=""):
     kh = str(ansible_runner.ansible_home() / "known_hosts")
     accept = "accept-new" in str(v.get("ansible_ssh_common_args", ""))
     t = SSHTransport(host, user, password=v.get("ansible_password", ""), key_pem=key, passphrase=v.get("ansible_ssh_private_key_passphrase", ""),
-                     port=int(v.get("ansible_port") or 22), known_hosts=kh, accept_new=accept, timeout=15)
+                     port=int(v.get("ansible_port") or 22), known_hosts=kh, accept_new=accept, timeout=15,
+                     expected_fingerprint=v.get("omx_ssh_fp", ""), on_key=agent_deploy.remember_key(v.get("omx_asset_id")))
     try:
         t.connect()
         _step(steps, "Autenticação SSH", True, f"{user}@{host} ({'chave' if key else 'palavra-passe'}); chaves em {Path(kh)}")
+        if t.fingerprint:
+            _step(steps, "Chave SSH do equipamento", True, f"{t.fingerprint} ({'confere com a fixada' if v.get('omx_ssh_fp') else 'fixada agora, na 1.ª ligação'})")
         if conn == "ssh" and platform:                                  # firewall/rede por SSH: um comando de consulta do fabricante
             from .native_net import PROFILES
             r = t.run(PROFILES[platform]["version"], timeout=60)

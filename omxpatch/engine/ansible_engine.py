@@ -269,6 +269,9 @@ def build_inventory(assets: list[Asset], transports: dict | None = None) -> dict
             v["ansible_ssh_common_args"] = _ssh_args(winrm_opts)
             if v.get("ansible_connection") == "ansible.netcommon.network_cli":
                 v["ansible_host_key_auto_add"] = bool(winrm_opts.get("ssh_accept_new", True))           # network_cli (paramiko)
+        v["omx_asset_id"] = a.id
+        if a.ssh_fingerprint:
+            v["omx_ssh_fp"] = a.ssh_fingerprint
         hosts[key] = v
     inv: dict = {"all": {"hosts": hosts}}
     for g, members in groups.items():

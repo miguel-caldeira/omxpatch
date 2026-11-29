@@ -21,15 +21,27 @@ def _load_key(pem: str, passphrase: str = ""):
     raise AuthError(f"Chave SSH privada inválida ou frase-passe errada: {last}")
 
 
+def _fingerprint(client) -> str:
+    """Impressão digital da chave do servidor no formato do OpenSSH (SHA256:base64)."""
+    import base64
+    import hashlib
+    try:
+        key = client.get_transport().get_remote_server_key()
+        return "SHA256:" + base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip("=")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 class SSHTransport(Transport):
     kind = "ssh"
     shell = "sh"
 
     def __init__(self, host: str, user: str, password: str = "", key_pem: str = "", passphrase: str = "", port: int = 22, known_hosts: str = "",
-                 accept_new: bool = True, timeout: int = 20, sudo: bool = False, sudo_password: str = ""):
+                 accept_new: bool = True, timeout: int = 20, sudo: bool = False, sudo_password: str = "", expected_fingerprint: str = "", on_key=None):
         self.host, self.user, self.password, self.key_pem, self.passphrase = host, user, password, key_pem, passphrase
         self.port, self.known_hosts, self.accept_new, self.timeout = int(port or 22), known_hosts, accept_new, timeout
         self.sudo, self.sudo_password = sudo, sudo_password
+        self.expected_fingerprint, self.on_key, self.fingerprint = (expected_fingerprint or "").strip(), on_key, ""
         self._c = None
 
     # ------------------------------------------------------------------------------------------------------ ligação
@@ -71,6 +83,17 @@ class SSHTransport(Transport):
             raise ConnectError(f"SSH: tempo excedido a ligar a {self.host}:{self.port} (firewall/rede?).") from exc
         except OSError as exc:
             raise ConnectError(f"SSH: não foi possível ligar a {self.host}:{self.port}: {exc}") from exc
+        fp = _fingerprint(c)
+        self.fingerprint = fp
+        if self.expected_fingerprint and fp and fp != self.expected_fingerprint:
+            c.close()
+            raise ConnectError(f"A chave SSH de {self.host} MUDOU: fixada {self.expected_fingerprint}, apresentada {fp}. Pode ser uma reinstalação do equipamento ou um ataque; "
+                               "se for legítima, aceite a nova chave na ficha do ativo («Esquecer chave SSH»).")
+        if fp and not self.expected_fingerprint and self.on_key is not None:
+            try:
+                self.on_key(fp)                                       # 1.ª ligação: fixa a chave (TOFU) no ativo
+            except Exception:  # noqa: BLE001 - nunca impede a ligação
+                pass
         self._c = c
         return c
 

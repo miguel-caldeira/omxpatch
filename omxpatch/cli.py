@@ -500,8 +500,19 @@ def cmd_lab_check(args) -> int:
     import tempfile
 
     from . import labcheck
-    tmp = tempfile.TemporaryDirectory(prefix="omxpatch-lab-")           # nada é gravado no servidor: base de dados, chaves e known_hosts ficam aqui e desaparecem no fim
-    app = _app(DATA_DIR=tmp.name, DATABASE_URL=f"sqlite:///{tmp.name}/lab.db", SQLALCHEMY_DATABASE_URI=f"sqlite:///{tmp.name}/lab.db", TESTING=False)
+    tmpdir = tempfile.mkdtemp(prefix="omxpatch-lab-")                   # nada é gravado no servidor: base de dados, chaves e known_hosts ficam aqui e desaparecem no fim
+    app = _app(DATA_DIR=tmpdir, DATABASE_URL=f"sqlite:///{tmpdir}/lab.db", SQLALCHEMY_DATABASE_URI=f"sqlite:///{tmpdir}/lab.db", TESTING=False)
+
+    def cleanup() -> None:                                              # no Windows a base SQLite tem de ser fechada antes de apagar (defeito apanhado no CI real)
+        import shutil
+        try:
+            with app.app_context():
+                from .extensions import db
+                db.session.remove()
+                db.engine.dispose()
+        except Exception:  # noqa: BLE001
+            pass
+        shutil.rmtree(tmpdir, ignore_errors=True)
     rep = labcheck.Report("OMXPatch — validação em equipamentos reais (só leitura)")
     with app.app_context():
         for kind, specs in (("ssh", args.linux), ("wmi", args.windows)):
@@ -514,6 +525,7 @@ def cmd_lab_check(args) -> int:
             plat, _, rest = spec.partition("=")
             url, _, token = rest.partition("@")
             if plat not in ("fortios", "panos", "checkpoint") or not url.startswith("https://") or not token:
+                cleanup()
                 print(f"--firewall deve ser plataforma=https://host[:porta]@TOKEN (plataforma: fortios|panos|checkpoint): {spec!r}")
                 return 2
             labcheck.check_firewall(rep, plat, url, token, verify=not args.insecure)
@@ -521,14 +533,15 @@ def cmd_lab_check(args) -> int:
             url, _, token = args.omxvuln.partition("@")
             labcheck.check_omxvuln(rep, url, token, args.omxvuln_tenant, verify=not args.insecure)
     if not rep.rows:
+        cleanup()
         print("Nada a validar: indique --linux, --windows, --firewall e/ou --omxvuln (veja --help).")
         return 2
-    tmp.cleanup()
     print(rep.markdown())
     if args.out:
         Path(args.out + ".md").write_text(rep.markdown(), encoding="utf-8")
         Path(args.out + ".json").write_text(_json.dumps(rep.data(), ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"Relatório gravado em {args.out}.md e {args.out}.json (as palavras-passe e tokens não são gravados).")
+    cleanup()
     return 0 if rep.ok() else 1
 
 
