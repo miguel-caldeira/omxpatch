@@ -2,6 +2,16 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Em `releases/<versão>/` (com `SHA256SUMS`) fica **apenas a versão atual**; as anteriores são removidas a cada nova versão (`packaging/prune_old_versions.sh`) e continuam acessíveis no histórico do git.
 
+## 1.54.20261129 — Validação em sistemas reais, simulação sem agente, reversão, scripts, chaves SSH e relatórios
+- **CI com sistemas operativos reais:** contentores Ubuntu 24.04, Debian 12 e Fedora 40 com `sshd` real (inventário, descoberta, simulação, **instalação a sério**, validação, reversão) e um **Windows Server 2025** real (WMI/DCOM + SMB: autenticação, inventário, Windows Update, simulação, tarefa SYSTEM). Primeira evidência real do acesso sem agente; só o runner Windows contra si próprio, sem instalar KB.
+- **Defeitos reais apanhados por esses testes:** `lab-check` no Windows rebentava na limpeza do diretório temporário e na consola cp1252 (sem imprimir o relatório); um *stub* duplicado no agente **anulava** o novo executor de reversão (apanhado pelo ruff).
+- **Simulação prévia real sem agente** (SSH/WMI): *dry-run* do gestor de pacotes, espaço, reinício pendente, KB instalado; deixa de ser «limitada».
+- **Reverter patch** (agente e sem agente): Linux volta à versão anterior; Windows desinstala o KB. Diz quando não é possível (MSI/EXE, versão já fora dos repositórios).
+- **Scripts antes/depois da instalação** (administradores; desligados por omissão): pré-script falhado impede a instalação; no caminho Ansible recusa em vez de ignorar.
+- **Chaves SSH fixadas por ativo** (1.ª ligação, mudança recusada, «Esquecer chave SSH»).
+- **Relatórios** (CSV, imprimir) e **resumo periódico por e-mail**.
+- **Ainda não existe:** servidores de distribuição/P2P, WinRM nativo, instalação de software, catálogo de terceiros fora do Windows, firewalls/OMXVuln validados em equipamentos reais. 25 testes novos.
+
 ## 1.53.20261129 — Catálogo de terceiros dos fabricantes, definições do agente e menu ao estilo Endpoint Central
 - **Catálogo de patches de terceiros sincronizado diretamente dos fabricantes:** Chrome, Edge, Firefox, Node.js (LTS), 7-Zip, Notepad++ e Git for Windows. Última versão lida por HTTPS (a cada 12 h), cruzada com o inventário; instalador descarregado uma só vez para o repositório (SHA-256 do fabricante quando existe, ou registado na 1.ª descarga). Página *Catálogo suportado* com estado por produto, «Sincronizar agora» e ativar/desativar. Falhas de um fabricante ficam visíveis e não param os outros.
 - **Definições do agente** (*Endpoints → Definições do agente*): URL, endereços alternativos, IP e **porta (4444)** editáveis; teste de ligação e certificado a partir do servidor; diagnóstico do «certificado não reconhecido» (nome/IP fora do SAN); rotação segura (preparar → publicar → promover) e importação de certificado próprio; comandos de instalação por PowerShell e SSH.

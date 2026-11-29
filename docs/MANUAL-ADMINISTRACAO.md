@@ -636,3 +636,35 @@ Menu **Endpoints → Definições do agente**. Tudo o que os agentes usam para f
 ## 19.24 Menu (modelo Endpoint Central)
 
 **Endpoints** (Fluxo e onboarding, Inventário de ativos, Agentes, Definições do agente, Linha de base) · **Gestão de patches** (Patches em falta, Catálogo suportado, Repositório, Testar e aprovar, Implementar, Automatizar, Janelas e anéis, Operações) · Exposição · Remediação · Validação · Administração.
+
+
+## 19.25 Validação em sistemas reais (CI) e simulação prévia sem agente
+
+O CI valida o acesso **sem agente** em sistemas operativos reais, não só em simulações:
+
+| Alvo | Como | O que prova |
+|---|---|---|
+| Ubuntu 24.04, Debian 12, Fedora 40 | contentores com `sshd` real, utilizador com sudo | inventário, descoberta de atualizações, **simulação real (dry-run)**, **instalação de uma atualização**, validação e tentativa de reversão |
+| Windows Server 2025 (runner GitHub) | administrador local criado para o teste, WMI/DCOM + SMB contra o próprio runner | autenticação, comando, inventário, Windows Update, simulação, serviço `wuauserv` e criação de tarefa agendada como SYSTEM |
+
+**Limites honestos:** no Windows a ligação foi ao próprio runner (não a um servidor de domínio remoto, com firewalls e GPO) e **não se instala nenhum KB**; as firewalls (FortiGate, Palo Alto…) e o OMXVuln continuam sem equipamento real. Use `omxpatch lab-check` no seu laboratório; com `--apply` (só em máquina descartável) instala uma atualização e valida.
+
+**Simulação prévia sem agente.** Um ativo sem agente deixa de ter uma simulação «limitada»: o servidor cria uma tarefa `simulate` executada por SSH/WMI. Linux: privilégios, espaço, reinício pendente e *dry-run* do gestor (`apt-get -s`, `dnf check-update`, `zypper --dry-run`) com versão atual → nova, pacotes afetados e **remoções (bloqueiam)**. Windows: administrador, espaço em C:, reinício pendente, KB já instalado e serviço Windows Update.
+
+## 19.26 Reverter um patch
+
+Na página da tarefa de um patch bem-sucedido, **Reverter patch** (confirmação «OK»). Linux: volta à versão anterior registada (`apt-get install pacote=versão`, `dnf downgrade`, `zypper --oldpackage`) e confirma a versão. Windows: desinstala o KB do Windows Update (`wusa /uninstall`). Funciona com agente e sem agente.
+
+**Quando não é possível** (e o OMXPatch diz porquê): MSI/EXE/winget (sem reversão genérica), pacote que não estava instalado antes, KB que o Windows não deixa desinstalar (cumulativas), e — o caso mais comum no Linux — a **versão anterior já não existe nos repositórios** (muitos só guardam a última). Para ter reversão fiável mantenha um espelho/snapshot do repositório. Depois de uma reversão a atualização volta a aparecer como pendente e a tarefa original fica «revertida».
+
+## 19.27 Scripts antes e depois da instalação
+
+Em **Nova campanha** (só administradores): *pré-script* e *pós-script*. **Desligados por omissão** (`PATCH_SCRIPTS_ENABLED`) porque executam código como root/SYSTEM. Pré-script com código ≠ 0 → o patch **não** é instalado; pós-script falhado → o patch fica instalado e há um aviso (`post_script_ok = false`). Linux/macOS: shell; Windows: PowerShell. Correm com o agente (pedido assinado pela consola) ou por SSH/WMI; **no caminho Ansible (winget/Chocolatey/…) o patch falha com explicação em vez de ignorar os scripts**. Limite de 4000 caracteres; a criação da campanha fica auditada.
+
+## 19.28 Chaves SSH fixadas por ativo
+
+A chave SSH apresentada por cada equipamento é **fixada** na primeira ligação (`SHA256:…`, visível na ficha do ativo) e passa a ser exigida: se mudar, a ligação é recusada com a impressão fixada e a apresentada. Se a mudança for legítima (reinstalação), um administrador usa **Esquecer chave SSH** (confirmação «OK»); a próxima ligação fixa a nova. O teste de ligação mostra a chave e se foi fixada agora ou confere com a anterior.
+
+## 19.29 Relatórios
+
+Menu **Gestão de patches → Relatórios**: *Patches em falta por sistema* e *Conformidade por ativo* em **CSV** (separador «;», BOM UTF-8 para o Excel, fórmulas neutralizadas) e em página para **imprimir/guardar em PDF**. Com `REPORT_EMAIL_DAYS` > 0 o worker envia um **resumo por e-mail** (conformes, críticas/altas, ativos mais expostos) aos endereços da organização. O PDF é gerado pelo navegador; não há anexos nos e-mails.
