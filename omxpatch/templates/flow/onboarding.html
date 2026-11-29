@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}{% block title %}Adicionar equipamento{% endblock %}
+{% block content %}
+<div class="actions"><h1>Adicionar equipamento</h1><span class="spacer"></span><a class="btn sec" href="{{ url_for('flow.flow_page') }}">Fluxo</a></div>
+<p class="muted small">Um só passo: o servidor testa a ligação, regista o equipamento e pede logo o inventário e as atualizações. <b>Sem agente</b> usa SSH (Linux/macOS) ou WMI (Windows): não é preciso instalar nada no equipamento.</p>
+<form method="post" class="panel">{{ csrf() }}
+<div class="row"><div><label for="host">Nome ou IP do equipamento</label><input id="host" name="host" required placeholder="srv-web-01 ou 10.0.0.15"></div>
+<div><label for="name">Nome a mostrar (opcional)</label><input id="name" name="name"></div>
+<div><label for="os_family">Sistema operativo</label><select id="os_family" name="os_family">{% for k, v in os_choices.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+<div><label for="mode">Como gerir</label><select id="mode" name="mode"><option value="agentless">Sem agente (SSH/WMI) — recomendado para começar</option><option value="agent">Com agente (instalar no equipamento)</option></select></div></div>
+<h2>Acesso (só para «sem agente»)</h2>
+<div class="row"><div><label for="username">Utilizador (Windows: DOMINIO\utilizador)</label><input id="username" name="username" autocomplete="off"></div>
+<div><label for="password">Palavra-passe</label><input type="password" id="password" name="password" autocomplete="new-password"></div>
+<div><label for="port">Porta (opcional)</label><input type="number" id="port" name="port" placeholder="22"></div></div>
+<details><summary>Chave SSH ou credencial já existente</summary><div class="row"><div><label for="ssh_key">Chave privada SSH (PEM/OpenSSH)</label><textarea id="ssh_key" name="ssh_key" rows="3"></textarea></div>
+<div><label for="credential_id">Ou usar uma credencial existente</label><select id="credential_id" name="credential_id"><option value="">—</option>{% for c in creds %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div></div></details>
+<p class="muted small">A palavra-passe fica cifrada e nunca é mostrada de novo. A chave SSH do equipamento é aceite na 1.ª ligação.</p>
+<p><button class="btn">Adicionar e testar</button></p></form>
+{% endblock %}

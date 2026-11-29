@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.47.20261129
+# Referência técnica — OMXPatch 1.48.20261129
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
@@ -33,6 +33,7 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `IMPACT_COST_HIGH` | `[server] impact_cost_high` | `5000` |
 | `IMPACT_COST_CRITICAL` | `[server] impact_cost_critical` | `20000` |
 | `CONTEXT_EVERY_HOURS` | `[server] context_every_hours` | `24` |
+| `INVENTORY_HOURS` | `[server] inventory_hours` | `24` |
 | `UPDATES_SCAN_HOURS` | `[server] updates_scan_hours` | `6` |
 | `UPDATES_AUTO_DOWNLOAD` | `[server] updates_auto_download` | sim |
 | `UPDATES_DOWNLOAD_PER_TICK` | `[server] updates_download_per_tick` | `3` |
@@ -333,6 +334,8 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | branding | `/branding/theme.css` | GET | qualquer utilizador autenticado |
 | branding | `/branding/logo/<int:tenant_id>` | GET | qualquer utilizador autenticado |
 | branding | `/branding/settings` | POST | qualquer utilizador autenticado |
+| flow | `/flow` | GET | qualquer utilizador autenticado |
+| flow | `/onboarding` | GET,POST | admin |
 | main | `/` | GET | qualquer utilizador autenticado |
 | main | `/executive` | GET | qualquer utilizador autenticado |
 | main | `/sla` | GET | qualquer utilizador autenticado |

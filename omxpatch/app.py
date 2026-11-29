@@ -83,8 +83,8 @@ def create_app(overrides: dict | None = None, start_worker: bool | None = None) 
     if app.config["URL_PREFIX"]:
         app.wsgi_app = PrefixMiddleware(app.wsgi_app, app.config["URL_PREFIX"])
 
-    from .web import admin, agent_api, ansible_ops, api, auth, branding, main, patching, plans, secops, updates, baseline
-    for bp in (auth.bp, main.bp, patching.bp, secops.bp, admin.bp, api.bp, agent_api.bp, branding.bp, plans.bp, updates.bp, baseline.bp, ansible_ops.bp):
+    from .web import admin, agent_api, ansible_ops, api, auth, branding, flow, main, patching, plans, secops, updates, baseline
+    for bp in (auth.bp, main.bp, patching.bp, secops.bp, admin.bp, api.bp, agent_api.bp, branding.bp, plans.bp, updates.bp, baseline.bp, ansible_ops.bp, flow.bp):
         app.register_blueprint(bp)
 
     @login_manager.user_loader

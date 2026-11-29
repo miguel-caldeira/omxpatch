@@ -2,6 +2,12 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Em `releases/<versão>/` (com `SHA256SUMS`) fica **apenas a versão atual**; as anteriores são removidas a cada nova versão (`packaging/prune_old_versions.sh`) e continuam acessíveis no histórico do git.
 
+## 1.48.20261129 — Fluxo simplificado: adicionar, recolher, detetar, corrigir
+- **«Adicionar equipamento»** (Ativos → Fluxo → botão): um só passo — nome/IP, sistema operativo, utilizador e palavra-passe (ou chave SSH) — e o servidor cria a credencial e o ativo, **testa a ligação** (SSH/WMI, passo a passo, com a causa e o remédio de cada falha) e pede logo o **inventário** e a **descoberta de atualizações**. Em «com agente» oferece o script de instalação.
+- **Recolha automática sem agente:** o worker pede sozinho o inventário (24 h, `INVENTORY_HOURS`) e as atualizações (6 h) dos ativos sem agente, com espera de 30 min após falhas. «Descobrir agora» passa a incluir também os ativos sem agente.
+- **Vista «Fluxo»** (Ativos → Fluxo): por ativo, as 6 etapas — Ligação, Inventário, Atualizações, Vulnerabilidades, Repositório, Aplicação — e o **único próximo passo** (testar ligação, inventariar, descobrir, criar plano de remediação). A aplicação continua a exigir simulação e o seu OK.
+- Repositório: ativos com agente descarregam para o servidor; os sem agente instalam da origem do SO (mostrado como tal).
+
 ## 1.47.20261129 — Acesso sem agente corrigido de raiz e erros garantidos
 - **Defeito principal:** depois de um inventário, o ativo «sem agente» passava a «agent» (o inventário tratava-o como vindo de um agente). Saía do painel do Motor Ansible e as tarefas seguintes ficavam **«Em fila» para sempre**, à espera de um agente que não existe. Corrigido na origem; uma migração (0003) repõe os ativos já afetados e passa as suas tarefas em fila para o acesso sem agente.
 - **Inventário e descoberta de atualizações sem agente e sem Ansible:** executados diretamente por **SSH (Linux/macOS)** e **WMI (Windows)**, com a mesma lógica do agente (apt/dnf/zypper e Windows Update). Botão «Descobrir atualizações (sem agente)» na página do ativo. O Ansible deixa de ser pré-requisito para ver o estado de um ativo.

@@ -36,6 +36,7 @@ DEFAULTS: dict[str, object] = {
     "IMPACT_CURRENCY": "EUR", "IMPACT_OUTAGE_HOURS": 24,
     "IMPACT_COST_LOW": 100, "IMPACT_COST_MEDIUM": 1000, "IMPACT_COST_HIGH": 5000, "IMPACT_COST_CRITICAL": 20000,   # custo/hora por criticidade (quando o ativo não tem valor próprio)
     "CONTEXT_EVERY_HOURS": 24,         # os agentes enviam o contexto do ativo (processos, escutas, firewall, acessos) com o inventário
+    "INVENTORY_HOURS": 24,             # inventário automático dos ativos sem agente (SSH/WMI)
     "UPDATES_SCAN_HOURS": 6,           # periodicidade da descoberta de atualizações nos agentes
     "UPDATES_AUTO_DOWNLOAD": True,     # descarregar proativamente para o repositório do servidor
     "UPDATES_DOWNLOAD_PER_TICK": 3, "UPDATES_MAX_DOWNLOAD_MB": 1024,

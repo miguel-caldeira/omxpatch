@@ -20,7 +20,7 @@
     <a href="{{ url_for('main.dashboard') }}" class="{{ 'active' if ep == 'main.dashboard' }}">Centro de comando</a>
     {{ dd('Painéis', [(url_for('main.executive_page'), 'Executivo', true, ep == 'main.executive_page'), (url_for('main.sla_page'), 'SLA e aging', true, ep.startswith('main.sla')),
                       (url_for('secops.compliance_page'), 'Conformidade', true, 'compliance' in ep)]) }}
-    {{ dd('Ativos', [(url_for('main.assets'), 'Ativos', true, 'asset' in ep), (url_for('admin.agents'), 'Agentes', true, ep.startswith('admin.agent')),
+    {{ dd('Ativos', [(url_for('flow.flow_page'), 'Fluxo', true, ep.startswith('flow.')), (url_for('main.assets'), 'Ativos', true, 'asset' in ep), (url_for('admin.agents'), 'Agentes', true, ep.startswith('admin.agent')),
                      (url_for('baseline.baseline_page'), 'Linha de base', true, ep.startswith('baseline.'))]) }}
     {{ dd('Exposição', [(url_for('main.exposures'), 'Exposição e risco', true, 'exposure' in ep), (url_for('main.intel_page'), 'Inteligência', true, 'intel' in ep),
                         (url_for('main.signals_page'), 'Sinais', true, 'signal' in ep), (url_for('secops.advisor_page'), 'IA', true, 'advisor' in ep)]) }}

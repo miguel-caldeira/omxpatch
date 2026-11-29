@@ -174,6 +174,12 @@ class Worker:
             log.warning("Validade dos controlos nas firewalls %s: %s", tenant.slug, exc)
             db.session.rollback()
         db.session.commit()
+        try:
+            from .engine import pipeline
+            pipeline.schedule(tenant, now)               # ativos sem agente: inventário e atualizações recolhidos sozinhos
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Fluxo automático %s: %s", tenant.slug, exc)
+            db.session.rollback()
         summary["ansible"] += self._run_ansible_tasks(tenant)
         for c in Campaign.query.filter(Campaign.tenant_id == tenant.id, Campaign.status.in_(("scheduled", "running"))):
             deploy.advance(c, tenant, now)

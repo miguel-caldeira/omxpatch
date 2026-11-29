@@ -360,3 +360,8 @@ Em **Motor Ansible** escolhe a operação (atualizar o sistema, o software, tudo
 ![Janelas de manutenção e períodos de congelação](img/janelas-congelacoes.png)
 
 ![Avisos e fiabilidade de patches](img/avisos-fiabilidade.png)
+
+# Anexo — Fluxo: adicionar, recolher, detetar e corrigir
+Em **Ativos → Fluxo** vê cada equipamento e o que falta fazer. O botão **Adicionar equipamento** regista um equipamento num só passo (nome/IP, sistema operativo e acesso) e testa a ligação; o inventário e as atualizações são recolhidos sozinhos. Cada linha mostra o **próximo passo**; para corrigir, «Criar plano de remediação» cria o plano e pede a simulação — só é aplicado depois do seu OK.
+
+![Fluxo](img/fluxo.png)

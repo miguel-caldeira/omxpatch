@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}{% block title %}Equipamento adicionado{% endblock %}
+{% block content %}
+<div class="actions"><h1>{{ name }}</h1><span class="spacer"></span><a class="btn" href="{{ url_for('flow.flow_page') }}">Ver o fluxo</a></div>
+{% if mode == 'agent' %}
+<div class="panel"><h2>Instalar o agente</h2><p class="small muted">Descarregue o script e execute-o no equipamento como administrador/root. O equipamento regista-se sozinho (porta 4444) e passa a aparecer em «Fluxo».</p>
+<form method="post" action="{{ url_for('admin.agent_script') }}">{{ csrf() }}<input type="hidden" name="os" value="{{ os_family }}"><button class="btn">Descarregar o script de instalação ({{ {'linux': 'Linux', 'windows': 'Windows', 'macos': 'macOS'}[os_family] }})</button></form></div>
+{% else %}
+<div class="flash flash-{{ 'success' if res.ok else 'danger' }}">{% if res.ok %}Ligação OK ({{ res.transport }}). O inventário e a descoberta de atualizações ({{ queued }} tarefa(s)) já foram pedidos: os resultados aparecem em «Fluxo» em instantes.{% else %}A ligação falhou. O equipamento ficou registado: corrija o que está a vermelho e volte a testar em «Fluxo».{% endif %}</div>
+<div class="panel"><table><tr><th>Passo</th><th></th><th>Resultado</th><th>O que fazer</th></tr>
+{% for s in res.steps %}<tr><td>{{ s.name }}</td><td>{% if s.ok %}<span class="ok">✔</span>{% elif s.warn %}<span class="warn">⚠</span>{% else %}<span class="bad">✘</span>{% endif %}</td><td class="small">{{ s.detail }}</td><td class="small">{{ s.hint }}</td></tr>{% endfor %}</table></div>
+{% endif %}{% endblock %}

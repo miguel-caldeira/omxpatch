@@ -520,3 +520,18 @@ Em cada firewall: crie uma **credencial** «token de API» (Motor Ansible → Cr
 O estado de um ativo sem agente (inventário e atualizações em falta) funciona assim mesmo que o Ansible não esteja instalado. As operações da última linha exigem o motor; sem ele, a tarefa **falha logo com instruções** (não fica em fila).
 
 **Nada falha em silêncio.** O *watchdog* do worker dá «Falhou» com a causa e o remédio a: tarefas penduradas além do limite (inventário 15 min; atualização 150 min; CyberArk 270 min; outras `ANSIBLE_TASK_TIMEOUT_MINUTES`), tarefas em fila que nenhum motor aceitou em `AGENTLESS_QUEUE_MINUTES` (worker parado), tarefas para ativos sem agente e para agentes sem contacto há mais de `AGENT_QUEUE_MAX_HOURS`. Notifica as falhas e mostra no **Centro de comando** um alerta crítico quando o worker não está a correr e o número de tarefas sem agente falhadas nas últimas 24 h; o **Motor Ansible** mostra uma faixa vermelha se o worker parou (`sudo systemctl restart omxpatch-worker`).
+
+
+## 19.16 Fluxo simplificado: adicionar, recolher, detetar, corrigir
+
+1. **Adicionar** — Ativos → Fluxo → *Adicionar equipamento*. Indique nome/IP, sistema operativo e o acesso (utilizador e palavra-passe, ou chave SSH). O servidor regista o equipamento, testa a ligação e mostra cada passo com a causa e o remédio das falhas. *Com agente*: descarregue o script de instalação e execute-o no equipamento.
+2. **Recolher** — automático. Os ativos sem agente têm o inventário recolhido de 24 em 24 h e as atualizações de 6 em 6 h (`INVENTORY_HOURS`, `UPDATES_SCAN_HOURS`); em caso de falha o servidor espera 30 min antes de repetir e mostra o erro. Os agentes enviam o seu inventário e as suas atualizações.
+3. **Detetar** — o servidor cruza o inventário com as vulnerabilidades (correlação periódica e OMXVuln) e mostra as exposições por ativo.
+4. **Repositório** — com agente, as atualizações são transferidas para o servidor (repositório); sem agente, instalam-se da origem do sistema operativo.
+5. **Aplicar** — em *Fluxo*, o botão «Criar plano de remediação» cria o plano e pede a **simulação**; só depois do seu **OK** é aplicado.
+
+A página **Fluxo** resume as seis etapas por ativo (Ligação, Inventário, Atualizações, Vulnerabilidades, Repositório, Aplicação) e mostra sempre **um único próximo passo**.
+
+![Fluxo: do equipamento ao patch aplicado](img/fluxo.png)
+
+![Adicionar equipamento](img/adicionar-equipamento.png)

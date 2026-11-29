@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}{% block title %}Fluxo{% endblock %}
+{% block content %}
+<div class="actions"><h1>Fluxo: do equipamento ao patch aplicado</h1><span class="spacer"></span>
+{% if current_user.has_role('admin') %}<a class="btn" href="{{ url_for('flow.onboarding') }}">Adicionar equipamento</a>{% endif %}</div>
+<p class="muted small">Ligação → Inventário → Atualizações → Vulnerabilidades → Repositório → Aplicação. Os ativos <b>sem agente</b> (SSH/WMI) recolhem sozinhos o inventário e as atualizações; cada linha mostra o <b>único próximo passo</b>. Nada é aplicado sem simulação e o seu OK.</p>
+<div class="grid"><div class="kpi"><div class="l">Ativos</div><div class="v">{{ summary.assets }}</div><div class="small muted">{{ summary.agents }} com agente · {{ summary.agentless }} sem agente</div></div>
+<div class="kpi"><div class="l">Com passo pendente</div><div class="v">{{ summary.need_action }}</div></div></div>
+<div class="panel"><table><tr><th>Ativo</th>{% for s in stages %}<th>{{ s }}</th>{% endfor %}<th>Próximo passo</th></tr>
+{% for r in rows %}<tr><td><a href="{{ url_for('main.asset_detail', asset_id=r.asset.id) }}">{{ r.asset.name }}</a><div class="small muted">{{ {'agent': 'agente', 'ansible': 'sem agente', 'none': 'sem ligação'}[r.mode] }}</div></td>
+{% for s in r.stages %}<td class="small"><span class="{{ {'ok': 'ok', 'fail': 'bad', 'warn': 'warn', 'todo': 'muted', 'pending': 'muted'}[s.state] }}">{{ {'ok': '✔', 'fail': '✘', 'warn': '⚠', 'todo': '○', 'pending': '…'}[s.state] }}</span> {{ s.text }}</td>{% endfor %}
+<td>{% if r.next and current_user.can_write %}{% if r.next.kind == 'link' %}<a class="btn sm" href="{{ r.next.url }}">{{ r.next.label }}</a>{% else %}<form method="post" action="{{ r.next.url }}" class="inline">{{ csrf() }}{% if r.next.asset_id %}<input type="hidden" name="asset_id" value="{{ r.next.asset_id }}">{% endif %}{% for k, v in (r.next.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="btn sm">{{ r.next.label }}</button></form>{% endif %}{% elif not r.next %}<span class="muted small">em dia</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">Ainda sem equipamentos. Comece por «Adicionar equipamento».</td></tr>{% endfor %}</table></div>
+{% endblock %}

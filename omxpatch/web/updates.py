@@ -57,9 +57,11 @@ def scan_now():
     tenant = require_tenant()
     ids = [request.form.get("asset_id", type=int)] if request.form.get("asset_id", type=int) else None
     n = updates_mod.request_scan(tenant, ids)
-    audit("updates_scan_requested", f"{n} agente(s)")
+    from ..engine import pipeline
+    n += pipeline.schedule(tenant, only_ids=ids, force=True, types=("update_scan",))      # ativos sem agente: descoberta por SSH/WMI
+    audit("updates_scan_requested", f"{n} ativo(s)")
     db.session.commit()
-    flash(f"Descoberta pedida a {n} agente(s): o resultado chega no próximo contacto e fica registado em «Histórico de descobertas».", "info" if n else "warning")
+    flash(f"Descoberta pedida a {n} ativo(s): o resultado chega no próximo contacto (agentes) ou em instantes (sem agente) e fica registado em «Histórico de descobertas».", "info" if n else "warning")
     return redirect(request.referrer or url_for("updates.updates_list"))
 
 
