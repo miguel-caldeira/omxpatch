@@ -515,9 +515,10 @@ Em cada firewall: crie uma **credencial** «token de API» (Motor Ansible → Cr
 | Inventário (software, SO, IP, portas, reinício pendente) | sim | não |
 | Descobrir atualizações (apt/dnf/zypper; Windows Update) | sim | não |
 | Instalar o agente | sim | não |
-| Aplicar atualizações, validação, controlos, CyberArk, equipamentos de rede | — | sim |
+| Aplicar atualizações e patches (apt/dnf/zypper; Windows Update, MSI, EXE) e validação | sim | não |
+| winget, Chocolatey, Homebrew, CyberArk, equipamentos de rede, controlos | — | sim |
 
-O estado de um ativo sem agente (inventário e atualizações em falta) funciona assim mesmo que o Ansible não esteja instalado. As operações da última linha exigem o motor; sem ele, a tarefa **falha logo com instruções** (não fica em fila).
+O estado de um ativo sem agente (inventário e atualizações em falta) funciona assim mesmo que o Ansible não esteja instalado. As operações da última linha exigem o motor (ou o agente); sem ele, a tarefa **falha logo com instruções** (não fica em fila).
 
 **Nada falha em silêncio.** O *watchdog* do worker dá «Falhou» com a causa e o remédio a: tarefas penduradas além do limite (inventário 15 min; atualização 150 min; CyberArk 270 min; outras `ANSIBLE_TASK_TIMEOUT_MINUTES`), tarefas em fila que nenhum motor aceitou em `AGENTLESS_QUEUE_MINUTES` (worker parado), tarefas para ativos sem agente e para agentes sem contacto há mais de `AGENT_QUEUE_MAX_HOURS`. Notifica as falhas e mostra no **Centro de comando** um alerta crítico quando o worker não está a correr e o número de tarefas sem agente falhadas nas últimas 24 h; o **Motor Ansible** mostra uma faixa vermelha se o worker parou (`sudo systemctl restart omxpatch-worker`).
 
@@ -535,3 +536,19 @@ A página **Fluxo** resume as seis etapas por ativo (Ligação, Inventário, Atu
 ![Fluxo: do equipamento ao patch aplicado](img/fluxo.png)
 
 ![Adicionar equipamento](img/adicionar-equipamento.png)
+
+
+## 19.17 Aplicar sem agente e validar em equipamentos reais
+
+**Aplicar sem agente (1.49).** Linux por SSH com `apt`, `dnf/yum` ou `zypper` (root ou `sudo` sem palavra-passe); Windows por WMI: o Windows Update é instalado como **SYSTEM** através de uma tarefa agendada temporária (a conta tem de ser administrador local), e os MSI/EXE do repositório são verificados por SHA-256 antes de executar. O reinício respeita a política da campanha e o aviso prévio configurado. A validação em ciclo fechado confirma a versão corrigida, o reinício do serviço e as portas.
+
+**Validar no laboratório (só leitura).** Antes de ligar o OMXPatch a equipamentos de produção, corra no servidor:
+
+```bash
+omxpatch lab-check --linux root@10.0.0.20 --windows 'DOMINIO\\admin@10.0.0.30' --deep \
+  --firewall fortios=https://10.0.0.1@TOKEN --omxvuln https://omxvuln.lab@TOKEN --out relatorio-lab
+```
+
+O comando testa ligação, autenticação, inventário, descoberta de atualizações e permissões para aplicar; lê os grupos das firewalls e corre o diagnóstico do OMXVuln. **Não altera nada** (o `--deep` cria e apaga logo uma tarefa agendada inofensiva no Windows). Gera `relatorio-lab.md` e `.json`, sem palavras-passe, com a causa e o que fazer em cada falha — é o que deve enviar se algo não funcionar. Código de saída 0 = tudo OK; 1 = há falhas; 2 = nada a validar.
+
+**Testes automáticos.** O CI corre a interface num Chromium real, instala o `.deb` do servidor e o `.rpm` do agente e atualiza sobre uma instalação com dados, para detetar estes problemas antes de chegarem a si.

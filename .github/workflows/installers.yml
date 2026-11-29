@@ -37,6 +37,37 @@ jobs:
           sudo dpkg -r omxpatch-agent
       - name: Teste do .rpm do agente (conteúdo)
         run: rpm -qlp dist/omxpatch-agent-*.rpm | head -20 && rpm -qip dist/omxpatch-agent-*.rpm | head -8
+      - name: Teste do .rpm do agente (instalar e remover numa distribuição RPM, Fedora)
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:40 bash -c 'set -e; dnf install -y -q python3 /dist/omxpatch-agent-*.rpm; omxpatch-agent status; rpm -q omxpatch-agent; dnf remove -y -q omxpatch-agent; ! rpm -q omxpatch-agent'
+      - name: Teste do .deb do servidor (instalar a sério, arrancar, atualizar com dados e remover)
+        run: |
+          set -euo pipefail
+          VER="$(sed -n 's/.*__version__ = "\([^"]*\)".*/\1/p' omxpatch/__init__.py)"
+          sudo apt-get install -y ./dist/omxpatch-server_*_all.deb
+          health() { for i in $(seq 1 90); do curl -ksf https://127.0.0.1:4434/healthz > /tmp/h.json 2>/dev/null && return 0; sleep 2; done; echo "consola não respondeu"; sudo journalctl -u omxpatch -n 60 --no-pager || true; return 1; }
+          health; cat /tmp/h.json; grep -q "$VER" /tmp/h.json
+          PY=/opt/omxpatch/venv/bin/python
+          sudo env OMXPATCH_CONFIG=/etc/omxpatch/omxpatch.toml $PY - <<'PYEOF'
+          from omxpatch.app import create_app
+          from omxpatch.extensions import db
+          from omxpatch.models import Tenant
+          app = create_app(start_worker=False)
+          with app.app_context():
+              db.session.add(Tenant(name="Cliente CI", slug="cliente-ci")); db.session.commit()
+          print("tenant criado")
+          PYEOF
+          sudo apt-get install --reinstall -y ./dist/omxpatch-server_*_all.deb          # atualização sobre uma instalação existente
+          health; grep -q "$VER" /tmp/h.json
+          sudo env OMXPATCH_CONFIG=/etc/omxpatch/omxpatch.toml $PY - <<'PYEOF'
+          from omxpatch.app import create_app
+          from omxpatch.models import Tenant
+          app = create_app(start_worker=False)
+          with app.app_context():
+              assert Tenant.query.filter_by(slug="cliente-ci").count() == 1, "os dados perderam-se na atualização"
+          print("dados mantidos")
+          PYEOF
+          sudo apt-get remove -y omxpatch-server
       - name: Teste do .deb do servidor (conteúdo e scripts)
         run: |
           dpkg-deb --info dist/omxpatch-server_*_all.deb | head -12

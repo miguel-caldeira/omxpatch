@@ -229,7 +229,8 @@ class Worker:
         ansible_on = bool(self.app.config["ANSIBLE_ENABLED"])
         n = 0
         for t in Task.query.filter_by(tenant_id=tenant.id, mode="ansible", status="queued").limit(8):
-            if not ansible_on and t.type not in native_exec.NATIVE_TYPES:       # nunca deixar a tarefa «Em fila» para sempre
+            from .engine import native_patch
+            if not ansible_on and t.type not in native_exec.NATIVE_TYPES and not native_patch.supports(t):       # nunca deixar a tarefa «Em fila» para sempre
                 deploy.complete_task(t, {"status": "failed", "output": "O motor Ansible está desativado ou indisponível neste servidor. Ative-o em Sistema → Configuração "
                                                                        "(ansible.enabled) e execute: sudo /opt/omxpatch/venv/bin/omxpatch ansible-doctor --fix"})
                 db.session.commit()

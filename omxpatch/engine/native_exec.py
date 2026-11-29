@@ -147,6 +147,35 @@ def _explain(exc: Exception, kind: str) -> str:
     return str(exc)
 
 
+def collect_inventory(t, kind: str) -> dict:
+    """Inventário por um transporte já aberto (sem base de dados): relatório do agente, ou ``status: failed`` com a causa."""
+    if kind == "wmi":
+        return _windows(t)
+    r = t.run(_SH, timeout=180)
+    if r.rc != 0 and not r.out.strip():
+        return {"status": "failed", "output": f"O script de inventário falhou (código {r.rc}): {(r.err or '').strip()[:500]}"}
+    rep = parse_posix(r.out)
+    if not rep["software"] and not rep["os_name"].strip():
+        return {"status": "failed", "output": "O equipamento não devolveu dados de inventário (shell inesperada?): " + r.out[:300]}
+    return rep
+
+
+def collect_updates(t, kind: str):
+    """Descoberta de atualizações por um transporte aberto: (itens, origem, nota). Levanta ``RuntimeError`` com a causa."""
+    if kind == "wmi":
+        return _wua_scan(t)
+    from omxpatch_agent.updates import linux as lx
+    rem = _Remote(t)
+    for name, fn in (("apt", lx.scan_apt), ("dnf", lx.scan_dnf), ("zypper", lx.scan_zypper)):
+        res = fn(refresh=rem.sudo, _run=rem.run, _which=rem.which)
+        if res is not None:
+            items, note = res
+            if not rem.sudo:
+                note += " (sem root nem sudo: lista de pacotes não atualizada com `apt-get update`/`dnf --refresh`; dados da última atualização local)"
+            return items, name, note
+    raise RuntimeError("Nenhum gestor de pacotes suportado no equipamento (apt, dnf/yum, zypper).")
+
+
 def run(task: Task) -> dict:
     """Executa a tarefa nativa (inventário ou descoberta de atualizações). Devolve o relatório (ou ``status: failed`` com a causa e o remédio)."""
     from . import agent_deploy
@@ -163,15 +192,9 @@ def run(task: Task) -> dict:
         with t:
             if task.type == "update_scan":
                 return _update_scan(task, t, kind)
-            if kind == "wmi":
-                rep = _windows(t)
-            else:
-                r = t.run(_SH, timeout=180)
-                if r.rc != 0 and not r.out.strip():
-                    return {"status": "failed", "output": f"O script de inventário falhou (código {r.rc}): {(r.err or '').strip()[:500]}"}
-                rep = parse_posix(r.out)
-                if not rep["software"] and not rep["os_name"].strip():
-                    return {"status": "failed", "output": "O equipamento não devolveu dados de inventário (shell inesperada?): " + r.out[:300]}
+            rep = collect_inventory(t, kind)
+            if rep.get("status") == "failed":
+                return rep
     except (AuthError, ConnectError, TransportError) as exc:
         return {"status": "failed", "output": _explain(exc, kind)}
     except Exception as exc:  # noqa: BLE001
@@ -210,22 +233,10 @@ def _update_scan(task: Task, t, kind: str) -> dict:
 
     from ..models import Tenant
     from . import updates
-    if kind == "wmi":
-        items, src, note = _wua_scan(t)
-    else:
-        from omxpatch_agent.updates import linux as lx
-        rem = _Remote(t)
-        items, src, note = None, "", ""
-        for name, fn in (("apt", lx.scan_apt), ("dnf", lx.scan_dnf), ("zypper", lx.scan_zypper)):
-            res = fn(refresh=rem.sudo, _run=rem.run, _which=rem.which)
-            if res is not None:
-                items, note = res
-                src = name
-                break
-        if items is None:
-            return {"status": "failed", "output": "Nenhum gestor de pacotes suportado no equipamento (apt, dnf/yum, zypper)."}
-        if not rem.sudo:
-            note += " (sem root nem sudo: lista de pacotes não atualizada com `apt-get update`/`dnf --refresh`; dados da última atualização local)"
+    try:
+        items, src, note = collect_updates(t, kind)
+    except RuntimeError as exc:
+        return {"status": "failed", "output": str(exc)}
     for it in items:
         it["source"], it["installer"] = src, "ansible"                  # aplica-se pelo motor sem agente
         it.setdefault("package", it.get("name", ""))

@@ -173,6 +173,9 @@ def run_task(task: Task) -> dict:
     from . import ansible_engine, native_exec
     if task.type in native_exec.NATIVE_TYPES:                     # inventário: SSH/WMI nativos, sem Ansible
         return native_exec.run(task)
+    from . import native_patch
+    if native_patch.supports(task):                               # aplicar, validar e atualizar: SSH/WMI nativos; o Ansible só cobre o resto
+        return native_patch.run(task)
     if task.type in ansible_engine.TASK_TYPES:                    # atualização completa, CyberArk, rede
         return ansible_engine.run_task(task)
     asset = task.asset

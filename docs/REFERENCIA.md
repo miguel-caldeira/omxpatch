@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.48.20261129
+# Referência técnica — OMXPatch 1.49.20261129
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
@@ -176,6 +176,7 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `init` | `omxpatch init [-h] --email EMAIL [--password PASSWORD] [--tenant TENANT]` |
 | `initial-password` | `omxpatch initial-password [-h]` |
 | `intel-sync` | `omxpatch intel-sync [-h]` |
+| `lab-check` | `omxpatch lab-check [-h] [--linux UTIL[:SENHA]@HOST[:PORTA]] [--windows UTIL[:SENHA]@HOST] [--firewall PLATAFORMA=https://HOST[:PORTA]@TOKEN] [--omxvuln https://HOST@TOKEN` |
 | `reset-admin` | `omxpatch reset-admin [-h] [--email EMAIL] [--reset-mfa]` |
 | `restore` | `omxpatch restore [-h] [--force] file` |
 | `serve` | `omxpatch serve [-h] [--host HOST] [--port PORT] [--agent-port AGENT_PORT] [--prefix PREFIX] [--no-worker] [--no-tls]` |

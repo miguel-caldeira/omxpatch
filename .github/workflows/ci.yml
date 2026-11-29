@@ -74,6 +74,20 @@ jobs:
           name: validation-${{ matrix.os }}
           path: validation-report.*
 
+  ui:                         # interface num navegador real (Chromium): páginas, menu e erros de JavaScript/CSP
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install --require-hashes -r requirements.lock && pip install pytest playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q tests/ui
+        env: {OMX_UI_SHOTS: ui-screenshots}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ui-screenshots, path: ui-screenshots/*, if-no-files-found: ignore}
+
   quality:
     runs-on: ubuntu-24.04
     steps:

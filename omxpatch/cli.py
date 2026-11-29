@@ -491,6 +491,43 @@ def cmd_ansible_vars(args) -> int:
     return 0
 
 
+def cmd_lab_check(args) -> int:
+    """Validação só de leitura em equipamentos reais (servidores, firewalls, OMXVuln): relatório Markdown/JSON."""
+    import getpass
+    import json as _json
+    from pathlib import Path
+
+    from . import labcheck
+    app = _app()
+    rep = labcheck.Report("OMXPatch — validação em equipamentos reais (só leitura)")
+    with app.app_context():
+        for kind, specs in (("ssh", args.linux), ("wmi", args.windows)):
+            for spec in specs or []:
+                t = labcheck.parse_target(spec)
+                pw = t["password"] or args.password or (getpass.getpass(f"Palavra-passe de {t['user']}@{t['host']}: ") if not args.key else "")
+                key = Path(args.key).read_text() if args.key else ""
+                labcheck.check_host(rep, kind, t["host"], t["user"], pw, key, t["port"], args.domain, args.deep)
+        for spec in args.firewall or []:
+            plat, _, rest = spec.partition("=")
+            url, _, token = rest.partition("@")
+            if plat not in ("fortios", "panos", "checkpoint") or not url.startswith("https://") or not token:
+                print(f"--firewall deve ser plataforma=https://host[:porta]@TOKEN (plataforma: fortios|panos|checkpoint): {spec!r}")
+                return 2
+            labcheck.check_firewall(rep, plat, url, token, verify=not args.insecure)
+        if args.omxvuln:
+            url, _, token = args.omxvuln.partition("@")
+            labcheck.check_omxvuln(rep, url, token, args.omxvuln_tenant, verify=not args.insecure)
+    if not rep.rows:
+        print("Nada a validar: indique --linux, --windows, --firewall e/ou --omxvuln (veja --help).")
+        return 2
+    print(rep.markdown())
+    if args.out:
+        Path(args.out + ".md").write_text(rep.markdown(), encoding="utf-8")
+        Path(args.out + ".json").write_text(_json.dumps(rep.data(), ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"Relatório gravado em {args.out}.md e {args.out}.json (as palavras-passe e tokens não são gravados).")
+    return 0 if rep.ok() else 1
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="omxpatch", description="OMXPatch — gestão de patches e remediação contínua")
     sub = p.add_subparsers(dest="cmd")
@@ -511,6 +548,15 @@ def main(argv=None) -> int:
     r = sub.add_parser("reset-admin"); r.add_argument("--email"); r.add_argument("--reset-mfa", action="store_true"); r.set_defaults(fn=cmd_reset_admin)
     sub.add_parser("initial-password").set_defaults(fn=cmd_initial_password)
     sub.add_parser("check").set_defaults(fn=cmd_check)
+    lc = sub.add_parser("lab-check", help="validar em equipamentos reais (só leitura) e gerar relatório")
+    lc.add_argument("--linux", action="append", metavar="UTIL[:SENHA]@HOST[:PORTA]", help="servidor Linux/macOS por SSH (repetível)")
+    lc.add_argument("--windows", action="append", metavar="UTIL[:SENHA]@HOST", help="servidor Windows por WMI (repetível; use DOMINIO\\\\util)")
+    lc.add_argument("--firewall", action="append", metavar="PLATAFORMA=https://HOST[:PORTA]@TOKEN", help="fortios|panos|checkpoint (leitura dos grupos)")
+    lc.add_argument("--omxvuln", metavar="https://HOST@TOKEN", help="API do OMXVuln"); lc.add_argument("--omxvuln-tenant", default="")
+    lc.add_argument("--password", default="", help="palavra-passe comum aos servidores (ou pedida)"); lc.add_argument("--key", default="", help="ficheiro da chave SSH privada")
+    lc.add_argument("--domain", default=""); lc.add_argument("--deep", action="store_true", help="Windows: prova a permissão SYSTEM (cria e apaga uma tarefa agendada inofensiva)")
+    lc.add_argument("--insecure", action="store_true", help="não validar certificados HTTPS (só em laboratório)"); lc.add_argument("--out", default="", help="prefixo dos ficheiros do relatório")
+    lc.set_defaults(fn=cmd_lab_check)
     ad = sub.add_parser("ansible-doctor"); ad.add_argument("--fix", action="store_true"); ad.add_argument("--wheels", default=""); ad.add_argument("--collections", default=""); ad.set_defaults(fn=cmd_ansible_doctor)
     sub.add_parser("intel-sync").set_defaults(fn=cmd_intel_sync)
     co = sub.add_parser("correlate"); co.add_argument("--tenant", required=True); co.set_defaults(fn=cmd_correlate)

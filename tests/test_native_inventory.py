@@ -110,7 +110,7 @@ def test_missing_ansible_never_leaves_tasks_queued_forever(app, tenant, monkeypa
     with app.app_context():
         app.config["ANSIBLE_ENABLED"] = False
         a = _asset(tenant, "lin9", os_family="linux", ip="127.0.0.1")
-        patch_t, inv_t = _task(a, "patch"), _task(a, "inventory")
+        patch_t, inv_t = _task(a, "control"), _task(a, "inventory")
         db.session.commit()
         w = Worker(app)
         started = []
