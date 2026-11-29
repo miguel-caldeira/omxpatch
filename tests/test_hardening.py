@@ -276,7 +276,7 @@ def test_invalid_agent_keys_and_per_agent_flood_are_limited(app, tenant, enroll_
 def test_versioned_migrations_apply_once_and_roll_back_failures(app, monkeypatch):
     from omxpatch import migrations
     st = migrations.status()
-    assert st["pending"] == [] and "0002_poll_indexes" in st["applied"] and st["latest"] == "0003_repair_agentless_assets"
+    assert st["pending"] == [] and "0002_poll_indexes" in st["applied"] and st["latest"] == "0004_repair_agentless_connection"
     assert migrations.upgrade() == []                                               # idempotente
     calls = []
 

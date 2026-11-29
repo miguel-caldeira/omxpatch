@@ -345,6 +345,11 @@ class Asset(TimestampMixin, db.Model):
         return out
 
     @property
+    def live_agent(self):
+        """Agente ativo (não revogado) do ativo, ou None."""
+        return Agent.query.filter_by(asset_id=self.id, revoked=False).first() if self.id else None
+
+    @property
     def address(self) -> str:
         """Endereço de ligação sem agente: o definido pelo administrador; senão o IP; só depois o FQDN (que a descoberta pode reescrever com um nome externo)."""
         return (self.connect_address or self.ip or self.fqdn or self.name or "").strip()
@@ -352,8 +357,7 @@ class Asset(TimestampMixin, db.Model):
     @property
     def exec_mode(self) -> str:
         """Como se executam as tarefas deste ativo: «agent» se tem um agente ativo; senão «ansible» (SSH/WMI sem agente) se estiver configurado para isso."""
-        live = Agent.query.filter_by(asset_id=self.id, revoked=False).first() if self.id else None
-        if live is not None:
+        if self.live_agent is not None:
             return "agent"
         return "ansible" if (self.connection == "ansible" or self.credential_id or self.ansible_user) else "agent"
 

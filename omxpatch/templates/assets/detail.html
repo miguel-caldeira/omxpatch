@@ -18,7 +18,7 @@
 <dt>Última atividade</dt><dd>{{ asset.last_seen|dt }}</dd><dt>CMDB externa</dt><dd>{{ asset.cmdb_ref or '—' }} {% if asset.cmdb_synced_at %}(sincronizada {{ asset.cmdb_synced_at|dt }}){% endif %}</dd></dl></div>
 <div class="panel"><h2>Gestão de patches</h2><dl class="kv">
 <dt>Risco agregado</dt><dd>{{ risk(risk_total, 'low' if risk_total < 25 else 'medium' if risk_total < 50 else 'high' if risk_total < 70 else 'critical' if risk_total < 85 else 'emergency') }}</dd>
-<dt>Ligação</dt><dd>{% if asset.agent %}Agente {{ asset.agent.version }} — {{ asset.agent.last_seen|dt }}{% elif asset.connection == 'ansible' %}Sem agente (Ansible){% else %}Sem agente instalado{% endif %}</dd>
+<dt>Ligação</dt><dd>{% if asset.agent %}Agente {{ asset.agent.version }} — {{ asset.agent.last_seen|dt }}{% elif asset.exec_mode == 'ansible' %}Sem agente (Ansible){% else %}Sem agente instalado{% endif %}</dd>
 <dt>Anel</dt><dd>{{ RINGS[asset.ring] }}</dd><dt>Grupo de manutenção</dt><dd>{{ asset.maintenance_group or '—' }}</dd></dl>
 {% if current_user.can_write %}<form method="post" action="{{ url_for('patching.asset_ring', asset_id=asset.id) }}" class="row">{{ csrf() }}<div><select name="ring" aria-label="Anel">{% for k, v in RINGS.items() %}<option value="{{ k }}" {{ 'selected' if asset.ring == k }}>{{ v }}</option>{% endfor %}</select></div><div><button class="btn sm sec">Mudar de anel</button></div></form>{% endif %}
 <h3>Simulações recentes</h3><table>{% for s in sims %}<tr><td>{{ SIMULATIONS[s.scenario] }}</td><td>{{ st(s.outcome or s.status, s.outcome or s.status) }}</td><td>{{ s.created_at|dt }}</td></tr>{% else %}<tr><td class="muted">Sem simulações.</td></tr>{% endfor %}</table></div></div>

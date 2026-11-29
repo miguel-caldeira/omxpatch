@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.50.20261129
+# Referência técnica — OMXPatch 1.51.20261129
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
@@ -181,6 +181,7 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `restore` | `omxpatch restore [-h] [--force] file` |
 | `serve` | `omxpatch serve [-h] [--host HOST] [--port PORT] [--agent-port AGENT_PORT] [--prefix PREFIX] [--no-worker] [--no-tls]` |
 | `signing` | `omxpatch signing [-h] {show,rotate}` |
+| `status` | `omxpatch status [-h]` |
 | `tls` | `omxpatch tls [-h] [--hostname HOSTNAME] [--agent-hostname AGENT_HOSTNAME] [--days DAYS] {info,generate}` |
 | `worker` | `omxpatch worker [-h]` |
 

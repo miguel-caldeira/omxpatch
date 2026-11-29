@@ -172,7 +172,7 @@ def is_online(asset: Asset, now: datetime | None = None) -> bool:
     ag = asset.agent
     if ag is not None and ag.last_seen:
         return now - ag.last_seen < timedelta(minutes=int(current_app.config["AGENT_OFFLINE_MINUTES"]))
-    return asset.connection == "ansible"            # sem agente: assume-se alcançável
+    return asset.exec_mode == "ansible"            # sem agente: assume-se alcançável
 
 
 def wake(asset: Asset, tenant: Tenant) -> str:

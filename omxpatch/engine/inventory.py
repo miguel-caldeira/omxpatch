@@ -98,7 +98,8 @@ def upsert_asset(tenant: Tenant, data: dict, source: str = "manual") -> tuple[As
     asset.shadow_it = bool(data["shadow_it"]) if "shadow_it" in data else (asset.shadow_it and not asset.managed)
     if source == "agent":
         asset.source = "agent"
-        asset.connection = "agent"
+        if asset.live_agent is not None or asset.connection != "ansible":      # só um agente real tira o ativo do acesso sem agente
+            asset.connection = "agent"
     asset.last_seen = utcnow()
     for field, old, new in changes:
         db.session.add(CmdbChange(tenant_id=tenant.id, asset_id=asset.id, field=field, old=old[:500], new=new[:500],
@@ -195,7 +196,7 @@ def ingest_inventory(tenant: Tenant, asset: Asset, report: dict) -> dict:
     data["uid"] = asset.uid
     # Inventário recolhido SEM agente (SSH/WMI/Ansible): o ativo continua «sem agente». Tratá-lo como vindo do agente mudava-lhe a ligação para
     # «agent» — saía do painel do Ansible e as tarefas seguintes ficavam em fila à espera de um agente que não existe.
-    agentless = asset.connection == "ansible" and (asset.agent is None or asset.agent.revoked)
+    agentless = asset.exec_mode == "ansible"
     if agentless:
         data["managed"] = True
     asset_, _ = upsert_asset(tenant, data, source="ansible" if agentless else "agent")

@@ -46,7 +46,7 @@ def report(tenant: Tenant, now=None, window_days: int = 90) -> dict:
     assets = Asset.query.filter_by(tenant_id=tenant.id).all()
     fresh = now - timedelta(hours=48)
     agent_ok = {a.asset_id for a in Agent.query.filter(Agent.tenant_id == tenant.id, Agent.revoked.is_(False), Agent.last_seen > fresh) if a.asset_id}
-    agentless = [a for a in assets if a.connection == "ansible" and a.managed]
+    agentless = [a for a in assets if a.exec_mode == "ansible" and a.managed]
     coverage = {"assets": len(assets), "managed": sum(1 for a in assets if a.managed), "agent_active": len(agent_ok), "agentless": len(agentless),
                 "unmanaged": sum(1 for a in assets if not a.managed and a.id not in agent_ok),
                 "pct": round(100 * len({a.id for a in assets if a.managed or a.id in agent_ok}) / len(assets), 1) if assets else None}

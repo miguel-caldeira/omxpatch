@@ -27,7 +27,7 @@ def _fleet(tenant: Tenant, assets: list) -> dict:
     by_os: dict[str, dict] = {}
     for a in assets:
         o = by_os.setdefault(a.os_family or "outro", {"agent": 0, "ansible": 0, "none": 0})
-        o["agent" if a.agent is not None else ("ansible" if a.connection == "ansible" else "none")] += 1
+        o[a.exec_mode if a.live_agent is not None or a.exec_mode == "ansible" else "none"] += 1
     legacy = sum(1 for a in assets if (a.hw.get("agent_runtime") or {}).get("level") == "legacy")
     return {"agents": len(agents), "online": len(online), "offline": len(agents) - len(online), "by_os": by_os, "unmanaged": sum(1 for a in assets if not a.managed),
             "legacy_python": legacy, "outdated": sum(1 for a in agents if a.version and a.version != omxpatch_agent.__version__),

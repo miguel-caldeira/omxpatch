@@ -532,6 +532,33 @@ def cmd_lab_check(args) -> int:
     return 0 if rep.ok() else 1
 
 
+def cmd_status(args) -> int:
+    """Diagnóstico num só ecrã: worker, Ansible, e cada ativo sem agente (como o servidor o vê) com as últimas tarefas."""
+    from .engine import ansible_doctor, watchdog
+    from .models import Asset, Task, Tenant
+    app = _app()
+    with app.app_context():
+        ws = watchdog.worker_state(app)
+        print("WORKER      :", "a correr" if ws["alive"] else ("NUNCA ARRANCOU" if ws.get("never") else f"PARADO há {ws['age_s'] // 60} min"),
+              "(sudo systemctl restart omxpatch-worker)" if not ws["alive"] else "")
+        d = ansible_doctor.diagnose(fresh=True)
+        print("ANSIBLE     :", f"estado={d.get('reason')}", f"versão={d.get('version', '?')}", "· só é necessário para controlos, CyberArk, rede e winget/choco/brew")
+        if d.get("missing_collections"):
+            print("              coleções em falta:", ", ".join(d["missing_collections"]), "→ sudo omxpatch ansible-doctor --fix")
+        if d.get("missing_libs"):
+            print("              bibliotecas em falta:", ", ".join(d["missing_libs"]))
+        for t in Tenant.query.filter_by(active=True):
+            rows = [a for a in Asset.query.filter_by(tenant_id=t.id).order_by(Asset.name) if a.exec_mode == "ansible" or a.credential_id or a.ansible_user or a.connect_address]
+            print(f"\nORGANIZAÇÃO {t.name}: {len(rows)} ativo(s) com acesso sem agente configurado")
+            for a in rows:
+                print(f"  - {a.name}: destino={a.address or '—'} modo={a.exec_mode} connection={a.connection} credencial={'sim' if a.credential_id else 'NÃO'} "
+                      f"utilizador={a.ansible_user or '—'} agente={'sim' if a.live_agent else 'não'}")
+                for tk in Task.query.filter_by(asset_id=a.id).order_by(Task.id.desc()).limit(3):
+                    first = (tk.output or "").strip().splitlines()[0][:150] if tk.output else ""
+                    print(f"      #{tk.id} {tk.type:<12} {tk.status:<9} {first}")
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="omxpatch", description="OMXPatch — gestão de patches e remediação contínua")
     sub = p.add_subparsers(dest="cmd")
@@ -552,6 +579,7 @@ def main(argv=None) -> int:
     r = sub.add_parser("reset-admin"); r.add_argument("--email"); r.add_argument("--reset-mfa", action="store_true"); r.set_defaults(fn=cmd_reset_admin)
     sub.add_parser("initial-password").set_defaults(fn=cmd_initial_password)
     sub.add_parser("check").set_defaults(fn=cmd_check)
+    sub.add_parser("status", help="diagnóstico: worker, Ansible e ativos sem agente").set_defaults(fn=cmd_status)
     lc = sub.add_parser("lab-check", help="validar em equipamentos reais (só leitura) e gerar relatório")
     lc.add_argument("--linux", action="append", metavar="UTIL[:SENHA]@HOST[:PORTA]", help="servidor Linux/macOS por SSH (repetível)")
     lc.add_argument("--windows", action="append", metavar="UTIL[:SENHA]@HOST", help="servidor Windows por WMI (repetível; use DOMINIO\\\\util)")

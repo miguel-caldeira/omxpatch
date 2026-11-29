@@ -559,3 +559,14 @@ O comando testa ligação, autenticação, inventário, descoberta de atualizaç
 **Endereço de ligação.** Em cada ativo sem agente, «Endereço de ligação sem agente» fixa o IP ou nome **interno** a que o servidor se liga. Sem ele, usa-se o IP e só depois o FQDN. O nome que o próprio equipamento declara (`hostname -f`) é informação e nunca é usado como destino.
 
 **Windows sem abrir mais portas.** Por ordem de segurança: (1) **agente** — só ligações de saída (HTTPS, porta 4444), sem portas de entrada e sem guardar contas de administrador no servidor; (2) **WMI/SMB restrito** — regras `FPS-SMB-In-TCP` e `WMI-RPCSS-In-TCP`/`WMI-WINMGMT-In-TCP` só para o IP do servidor e perfis Domínio/Privado, WMI numa porta fixa (`winmgmt /standalonehost`), assinatura SMB obrigatória e SMBv1 desativado, conta dedicada com palavra-passe rotativa (LAPS) e sem *logon* interativo. O sem agente exige sempre uma conta de administrador local guardada (cifrada) no servidor; o agente não.
+
+
+## 19.19 Diagnóstico rápido do acesso sem agente
+
+```bash
+sudo /opt/omxpatch/venv/bin/omxpatch status          # worker, Ansible e cada ativo sem agente (destino, modo, credencial, últimas tarefas)
+sudo /opt/omxpatch/venv/bin/omxpatch ansible-doctor  # estado do Ansible; com --fix instala o que falta
+sudo /opt/omxpatch/venv/bin/omxpatch lab-check ...   # validação só de leitura contra equipamentos reais (19.17)
+```
+
+O **Ansible só é necessário** para controlos, CyberArk, equipamentos de rede e winget/Chocolatey/Homebrew. O inventário, a descoberta de atualizações, a aplicação de patches e a validação em Linux/Windows usam SSH/WMI diretamente.

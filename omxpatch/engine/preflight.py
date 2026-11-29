@@ -43,7 +43,7 @@ def server_checks(tenant: Tenant, patch: Patch, asset: Asset) -> list[dict]:
     online = deploy.is_online(asset)
     out.append({"id": "online", "label": "Agente contactável", "status": "ok" if online else "warn",
                 "detail": "" if online else "Agente sem contacto recente: a simulação executa-se quando voltar a ligar"})
-    if asset.agent is None and asset.connection != "ansible":
+    if asset.exec_mode != "ansible" and asset.live_agent is None:
         out.append({"id": "agent", "label": "Agente instalado", "status": "block", "detail": "Sem agente nem ligação Ansible: não é possível simular"})
     return out
 
@@ -71,7 +71,7 @@ def start(tenant: Tenant, patch: Patch, asset: Asset, user=None, campaign: Campa
     db.session.flush()
     srv = server_checks(tenant, patch, asset)
     blocked = [c for c in srv if c["status"] == "block"]
-    if blocked or asset.agent is None:
+    if blocked or asset.live_agent is None:
         extra = [] if blocked else [{"id": "limited", "label": "Simulação limitada", "status": "warn",
                                      "detail": "Ativo sem agente (Ansible): só foram feitas as verificações do servidor"}]
         pf.checks = json.dumps(srv + extra, ensure_ascii=False)

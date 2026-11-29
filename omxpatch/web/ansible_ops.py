@@ -20,7 +20,7 @@ def index():
     if (r := tenant_or_select()) is not None:
         return r
     require_tenant()
-    assets = scoped(Asset).filter(Asset.connection == "ansible").order_by(Asset.name).all()
+    assets = [a for a in scoped(Asset).order_by(Asset.name).all() if a.exec_mode == "ansible"]
     jobs = scoped(Task).filter(Task.type.in_(eng.TASK_TYPES)).order_by(Task.id.desc()).limit(40).all()
     return render_template("ansible/index.html", assets=assets, jobs=jobs, ops=eng.OPERATIONS, eligible=eng.eligible, available=ansible_runner.available(), doctor=ansible_doctor.diagnose(), worker=watchdog.worker_state(),
                            word=eng.CONFIRM_WORD, now_fresh=eng.APPLY_FRESHNESS)

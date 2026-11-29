@@ -105,10 +105,26 @@ def _m0003_repair_agentless_assets(conn) -> None:
     conn.execute(text("UPDATE tasks SET mode = 'ansible' WHERE mode = 'agent' AND status = 'queued' AND asset_id IN :ids").bindparams(bindparam("ids", expanding=True)), {"ids": ids})
 
 
+def _m0004_repair_agentless_connection(conn) -> None:
+    """Qualquer ativo configurado para acesso sem agente (credencial, utilizador, transporte ou endereço) e sem agente ativo volta a «ansible»,
+    qualquer que seja o estado em que um defeito antigo o deixou (a simulação e o painel liam essa coluna)."""
+    from sqlalchemy import bindparam
+    ids = [r[0] for r in conn.execute(text(
+        "SELECT id FROM assets WHERE connection <> 'ansible' AND (credential_id IS NOT NULL OR (ansible_user IS NOT NULL AND ansible_user <> '') "
+        "OR (ansible_transport IS NOT NULL AND ansible_transport <> '') OR (connect_address IS NOT NULL AND connect_address <> '')) "
+        "AND id NOT IN (SELECT asset_id FROM agents WHERE asset_id IS NOT NULL AND revoked = FALSE)"))]
+    if not ids:
+        return
+    conn.execute(text("UPDATE assets SET connection = 'ansible' WHERE id IN :ids").bindparams(bindparam("ids", expanding=True)), {"ids": ids})
+    conn.execute(text("UPDATE assets SET source = 'manual' WHERE source = 'agent' AND id IN :ids").bindparams(bindparam("ids", expanding=True)), {"ids": ids})
+    conn.execute(text("UPDATE tasks SET mode = 'ansible' WHERE mode = 'agent' AND status = 'queued' AND asset_id IN :ids").bindparams(bindparam("ids", expanding=True)), {"ids": ids})
+
+
 MIGRATIONS: list[tuple[str, str, object]] = [
     ("0001_baseline", "Esquema inicial (colunas em falta acrescentadas automaticamente)", _m0001_baseline),
     ("0002_poll_indexes", "Índices para o contacto dos agentes", _m0002_poll_indexes),
     ("0003_repair_agentless_assets", "Ativos sem agente que o inventário tinha passado a «agent» voltam ao Ansible", _m0003_repair_agentless_assets),
+    ("0004_repair_agentless_connection", "Ativos configurados para SSH/WMI e sem agente ativo voltam a «ansible» (simulação e painel)", _m0004_repair_agentless_connection),
 ]
 
 

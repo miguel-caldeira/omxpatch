@@ -2,6 +2,12 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Em `releases/<versão>/` (com `SHA256SUMS`) fica **apenas a versão atual**; as anteriores são removidas a cada nova versão (`packaging/prune_old_versions.sh`) e continuam acessíveis no histórico do git.
 
+## 1.51.20261129 — Uma só regra para «sem agente» e `omxpatch status`
+- **Defeito corrigido:** a **simulação** bloqueava itens com «Sem agente nem ligação Ansible: não é possível simular» em ativos com credencial cuja coluna «ligação» tinha ficado «agente» (defeito antigo do inventário, ou edição posterior do ativo). A simulação, o painel do Motor Ansible, o inventário, o Centro de comando e o SLA usavam regras diferentes; passam todos a usar a mesma (`exec_mode`: agente ativo → agente; senão, credencial/utilizador/transporte/endereço → sem agente).
+- Editar um ativo já não o reverte para «agente»; só um **agente real** tira o ativo do acesso sem agente.
+- **Migração 0004:** repõe todos os ativos configurados para SSH/WMI e sem agente ativo (e as suas tarefas em fila).
+- **`omxpatch status`:** diagnóstico num só ecrã — worker, Ansible e, por ativo sem agente, destino, modo, credencial, utilizador e as últimas tarefas com a primeira linha do erro.
+
 ## 1.50.20261129 — Endereço de ligação sem agente e lab-check mais fiável
 - **Defeito corrigido:** o servidor ligava-se ao **FQDN** declarado pelo equipamento (por vezes um nome externo) em vez do IP interno, e depois do inventário esse nome passava a ser o destino — o SSH/WMI falhava com «tempo excedido». Agora existe o campo **«Endereço de ligação sem agente»** (no ativo e no assistente «Adicionar equipamento»), que a descoberta **nunca** reescreve; sem ele, usa-se o **IP** e só depois o FQDN. Aplica-se a SSH, WMI, testes de ligação e firewalls.
 - **`omxpatch lab-check`:** já não grava nada no servidor (base de dados, chaves e known_hosts numa pasta temporária que é apagada); testa **todas** as portas e dá a dica de firewall específica (regras `FPS-SMB-In-TCP` e `WMI-*`) em vez de parar na primeira; mostra `yum`/`dnf` corretamente e avisa quando o sistema não publica metadados de erratas (ex. CentOS 7).

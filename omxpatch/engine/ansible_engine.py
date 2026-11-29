@@ -280,7 +280,7 @@ def build_inventory(assets: list[Asset], transports: dict | None = None) -> dict
 
 def _assets(tenant: Tenant, ids: list[int], op: str) -> list[Asset]:
     rows = Asset.query.filter(Asset.tenant_id == tenant.id, Asset.id.in_(ids or [0])).all()
-    bad = [a.name for a in rows if (a.connection != "ansible" and a.ansible_transport != "agent") or not eligible(a, op)]
+    bad = [a.name for a in rows if (a.connection != "ansible" and a.exec_mode != "ansible" and a.ansible_transport != "agent") or not eligible(a, op)]
     if not rows:
         raise EngineError("Selecione pelo menos um ativo.")
     if bad:

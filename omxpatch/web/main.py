@@ -241,7 +241,7 @@ def asset_edit(asset_id: int):
     if request.method == "POST":
         data = _asset_form()
         data["uid"] = asset.uid
-        inventory.upsert_asset(require_tenant(), data, source=asset.source)
+        inventory.upsert_asset(require_tenant(), data, source=(asset.source if (asset.source != "agent" or asset.live_agent is not None) else "manual"))
         asset.ansible_transport = request.form.get("ansible_transport") if request.form.get("ansible_transport") in ("ssh", "wmi", "winrm", "agent") else ""      # o formulário não envia campos vazios: «direto» tem de poder repor-se
         asset.fw_enforce = bool(request.form.get("fw_enforce")) and bool(asset.platform in ("fortios", "panos", "checkpoint"))
         asset.managed = bool(request.form.get("managed")) or asset.managed
