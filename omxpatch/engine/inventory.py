@@ -193,14 +193,19 @@ def ingest_inventory(tenant: Tenant, asset: Asset, report: dict) -> dict:
     if hw:
         data["hardware"] = hw
     data["uid"] = asset.uid
-    asset_, _ = upsert_asset(tenant, data, source="agent")
+    # Inventário recolhido SEM agente (SSH/WMI/Ansible): o ativo continua «sem agente». Tratá-lo como vindo do agente mudava-lhe a ligação para
+    # «agent» — saía do painel do Ansible e as tarefas seguintes ficavam em fila à espera de um agente que não existe.
+    agentless = asset.connection == "ansible" and (asset.agent is None or asset.agent.revoked)
+    if agentless:
+        data["managed"] = True
+    asset_, _ = upsert_asset(tenant, data, source="ansible" if agentless else "agent")
     asset_.reboot_pending = bool(report.get("reboot_pending", False))
     if report.get("last_boot"):
         try:
             asset_.last_boot = datetime.fromisoformat(str(report["last_boot"]).replace("Z", "")[:19])
         except ValueError:
             pass
-    sw = set_software(asset_, report.get("software") or [], source="agent")
+    sw = set_software(asset_, report.get("software") or [], source="ansible" if agentless else "agent")
     return sw
 
 

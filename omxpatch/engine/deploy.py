@@ -218,7 +218,7 @@ def create_ring_tasks(c: Campaign, tenant: Tenant, ring: int) -> int:
     for a in assets:
         if Task.query.filter_by(campaign_id=c.id, asset_id=a.id, type="patch").first():
             continue
-        mode = "ansible" if (a.connection == "ansible" and a.agent is None) else "agent"
+        mode = a.exec_mode
         t = Task(tenant_id=tenant.id, type="patch", asset_id=a.id, campaign_id=c.id, patch_id=patch.id, ring=ring,
                  mode=mode, status="pending", payload=json.dumps(patch_payload(c, patch, a)))
         db.session.add(t)
@@ -362,7 +362,7 @@ def requeue_stale(tenant_id: int | None = None) -> int:
     """Tarefas enviadas/em execução que o agente nunca concluiu voltam à fila (ou falham ao fim de 3 tentativas)."""
     limit = utcnow() - timedelta(minutes=int(current_app.config["AGENT_TASK_TIMEOUT_MINUTES"]))
     n = 0
-    q = Task.query.filter(Task.status.in_(("sent", "running")), Task.sent_at < limit)
+    q = Task.query.filter(Task.status.in_(("sent", "running")), Task.sent_at < limit, Task.mode != "ansible")
     if tenant_id:
         q = q.filter(Task.tenant_id == tenant_id)
     for t in q:

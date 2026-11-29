@@ -62,6 +62,9 @@ DEFAULTS: dict[str, object] = {
     "LICENSE_GRACE_DAYS": 15, "LICENSE_WARN_DAYS": 30,
     # Agentes (clientes Windows / Linux / macOS)
     "AGENT_HEARTBEAT_SECONDS": 300,   # intervalo de contacto pedido aos agentes
+    "ANSIBLE_TASK_TIMEOUT_MINUTES": 90,   # tarefa sem agente «em execução» há mais que isto falha por falta de resposta do motor
+    "AGENTLESS_QUEUE_MINUTES": 30,        # tarefa sem agente em fila há mais que isto (nenhum motor a aceitou) falha: worker parado?
+    "AGENT_QUEUE_MAX_HOURS": 24,          # tarefa em fila para um agente sem contacto há mais que isto é abandonada com erro
     "AGENT_INSTALL_WAIT": 90,             # segundos a aguardar o registo do agente depois de o instalar por SSH/WMI
     "NETCONTROL_ENABLED": False,          # controlos compensatórios nas firewalls de perímetro (Check Point/FortiGate/Palo Alto)
     "NETCONTROL_MAX_BLOCK_PREFIX": 24,    # rede mais larga que se pode bloquear (IPv4: /24)

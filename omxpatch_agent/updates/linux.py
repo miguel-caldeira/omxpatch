@@ -50,19 +50,20 @@ def _arch_filename(name: str, version: str, arch: str) -> str:
     return f"{name}_{version}_{arch}.deb"
 
 
-def scan_apt(refresh: bool = True):
-    if not shutil.which("apt-get"):
+def scan_apt(refresh: bool = True, _run=None, _which=None):
+    _run, _which = _run or run, _which or shutil.which
+    if not _which("apt-get"):
         return None
     if refresh:
-        run(["apt-get", "update", "-q"], 900, env=APT_ENV)
-    sim = run(["apt-get", "-s", "dist-upgrade"], 300, env=APT_ENV)
+        _run(["apt-get", "update", "-q"], 900, env=APT_ENV)
+    sim = _run(["apt-get", "-s", "dist-upgrade"], 300, env=APT_ENV)
     if sim.rc not in (0, 100):
         raise RuntimeError("apt-get -s dist-upgrade: " + sim.out.strip()[-200:])
     inst = parse_apt_inst(sim.out)
     if not inst:
         return [], "sem atualizações"
-    uris = parse_print_uris(run(["apt-get", "-qq", "--print-uris", "-y", "dist-upgrade"], 300, env=APT_ENV).out)
-    shown = parse_apt_show(run(["apt-cache", "show"] + [f"{i['name']}={i['new']}" for i in inst[:400]], 300).out) if shutil.which("apt-cache") else {}
+    uris = parse_print_uris(_run(["apt-get", "-qq", "--print-uris", "-y", "dist-upgrade"], 300, env=APT_ENV).out)
+    shown = parse_apt_show(_run(["apt-cache", "show"] + [f"{i['name']}={i['new']}" for i in inst[:400]], 300).out) if _which("apt-cache") else {}
     items = []
     for i in inst:
         info = shown.get((i["name"], i["new"]), {})
@@ -104,23 +105,25 @@ def parse_dnf_updateinfo(text: str) -> dict[str, dict]:
     return out
 
 
-def _installed_rpm_versions(names: list[str]) -> dict[str, str]:
-    r = run(["rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\n"] + names[:400], 120)
+def _installed_rpm_versions(names: list[str], _run=None, _which=None) -> dict[str, str]:
+    _run, _which = _run or run, _which or shutil.which
+    r = _run(["rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\n"] + names[:400], 120)
     return {l.split()[0]: l.split()[1] for l in r.out.splitlines() if len(l.split()) == 2 and not l.startswith("package")}
 
 
-def scan_dnf(refresh: bool = True):
-    mgr = next((m for m in ("dnf", "yum") if shutil.which(m)), None)
+def scan_dnf(refresh: bool = True, _run=None, _which=None):
+    _run, _which = _run or run, _which or shutil.which
+    mgr = next((m for m in ("dnf", "yum") if _which(m)), None)
     if not mgr:
         return None
-    r = run([mgr, "-q", "check-update"] + (["--refresh"] if refresh and mgr == "dnf" else []), 900)
+    r = _run([mgr, "-q", "check-update"] + (["--refresh"] if refresh and mgr == "dnf" else []), 900)
     if r.rc == 0:
         return [], "sem atualizações"
     if r.rc != 100:
         raise RuntimeError(f"{mgr} check-update: " + r.out.strip()[-200:])
     pk = parse_dnf_check_update(r.out)
-    info = parse_dnf_updateinfo(run([mgr, "-q", "updateinfo", "list", "--updates"], 300).out)
-    cur = _installed_rpm_versions([p["name"] for p in pk]) if shutil.which("rpm") else {}
+    info = parse_dnf_updateinfo(_run([mgr, "-q", "updateinfo", "list", "--updates"], 300).out)
+    cur = _installed_rpm_versions([p["name"] for p in pk], _run=_run, _which=_which) if _which("rpm") else {}
     items = []
     for p in pk:
         i = info.get(p["name"], {})
@@ -144,10 +147,11 @@ def parse_zypper_lu(text: str) -> list[dict]:
     return out
 
 
-def scan_zypper(refresh: bool = True):
-    if not shutil.which("zypper"):
+def scan_zypper(refresh: bool = True, _run=None, _which=None):
+    _run, _which = _run or run, _which or shutil.which
+    if not _which("zypper"):
         return None
-    r = run(["zypper", "--non-interactive", "-q", "lu"], 900)
+    r = _run(["zypper", "--non-interactive", "-q", "lu"], 900)
     if not r.ok and r.rc != 100:
         raise RuntimeError("zypper lu: " + r.out.strip()[-200:])
     items = [{"uid": f"{u['name']}={u['new']}", "name": u["name"], "title": f"{u['name']} {u['new']}", "current_version": u["old"], "new_version": u["new"],

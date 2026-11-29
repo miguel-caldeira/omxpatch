@@ -170,7 +170,9 @@ def run_playbook(playbook: str, inventory: dict, extra_vars: dict | None = None,
 
 def run_task(task: Task) -> dict:
     """Executa uma tarefa em modo sem agente. Devolve o relatório normalizado (como o enviado por um agente)."""
-    from . import ansible_engine
+    from . import ansible_engine, native_exec
+    if task.type in native_exec.NATIVE_TYPES:                     # inventário: SSH/WMI nativos, sem Ansible
+        return native_exec.run(task)
     if task.type in ansible_engine.TASK_TYPES:                    # atualização completa, CyberArk, rede
         return ansible_engine.run_task(task)
     asset = task.asset

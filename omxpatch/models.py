@@ -343,6 +343,14 @@ class Asset(TimestampMixin, db.Model):
                 out.append(int(p))
         return out
 
+    @property
+    def exec_mode(self) -> str:
+        """Como se executam as tarefas deste ativo: «agent» se tem um agente ativo; senão «ansible» (SSH/WMI sem agente) se estiver configurado para isso."""
+        live = Agent.query.filter_by(asset_id=self.id, revoked=False).first() if self.id else None
+        if live is not None:
+            return "agent"
+        return "ansible" if (self.connection == "ansible" or self.credential_id or self.ansible_user) else "agent"
+
 
 class AssetSoftware(db.Model):
     __tablename__ = "asset_software"

@@ -224,7 +224,7 @@ def execute(plan: OperationPlan, tenant: Tenant, user=None, now=None) -> dict:
             it.finished_at = now
             skipped.append((it, it.output))
             continue
-        mode = "ansible" if (it.asset.connection == "ansible" and it.asset.agent is None) else "agent"
+        mode = it.asset.exec_mode
         if it.kind == "patch":
             payload = deploy.patch_payload(plan, it.patch, it.asset)
             payload["reboot_policy"] = plan.reboot_policy

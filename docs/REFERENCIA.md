@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.46.20261129
+# Referência técnica — OMXPatch 1.47.20261129
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
@@ -78,6 +78,9 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `LICENSE_GRACE_DAYS` | `[licensing] grace_days` | `15` |
 | `LICENSE_WARN_DAYS` | `[licensing] warn_days` | `30` |
 | `AGENT_HEARTBEAT_SECONDS` | `[agents] heartbeat_seconds` | `300` |
+| `ANSIBLE_TASK_TIMEOUT_MINUTES` | `[ansible] task_timeout_minutes` | `90` |
+| `AGENTLESS_QUEUE_MINUTES` | `[server] agentless_queue_minutes` | `30` |
+| `AGENT_QUEUE_MAX_HOURS` | `[agents] queue_max_hours` | `24` |
 | `AGENT_INSTALL_WAIT` | `[agents] install_wait` | `90` |
 | `NETCONTROL_ENABLED` | `[server] netcontrol_enabled` | não |
 | `NETCONTROL_MAX_BLOCK_PREFIX` | `[server] netcontrol_max_block_prefix` | `24` |
@@ -342,6 +345,7 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | main | `/assets/<int:asset_id>/edit` | GET,POST | admin/user |
 | main | `/assets/<int:asset_id>/delete` | POST | admin |
 | main | `/assets/<int:asset_id>/inventory` | POST | admin/user |
+| main | `/assets/<int:asset_id>/updates-scan` | POST | admin/user |
 | main | `/assets/discover` | POST | admin |
 | main | `/assets/import` | POST | admin |
 | main | `/exposures` | GET | qualquer utilizador autenticado |

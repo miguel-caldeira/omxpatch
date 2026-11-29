@@ -177,6 +177,17 @@ def _health(app, tenant: Tenant, user) -> dict:
 def _actions(tenant: Tenant, k: dict, fleet: dict, pl: dict, prio: list, practices: dict, up: dict) -> list:
     """Fila de ações recomendadas, por prioridade. Cada uma tem um destino (ver ``web/main.py::command_quick``)."""
     a = []
+    from datetime import timedelta
+
+    from . import watchdog
+    ws = watchdog.worker_state()
+    if not ws["alive"]:
+        when = "nunca arrancou" if ws.get("never") else f"sem ciclo há {ws['age_s'] // 60} min"
+        a.append({"level": "critical", "text": f"O worker não está a correr ({when}): campanhas, planos e tarefas sem agente não são executados. "
+                                               "sudo systemctl restart omxpatch-worker", "cta": "Ver tarefas", "kind": "url", "url": "ansible_ops.index"})
+    failed_nb = Task.query.filter(Task.tenant_id == tenant.id, Task.mode == "ansible", Task.status == "failed", Task.finished_at > utcnow() - timedelta(hours=24)).count()
+    if failed_nb:
+        a.append({"level": "warning", "text": f"{failed_nb} tarefa(s) sem agente falharam nas últimas 24 h (motor, ligação ou falta de resposta)", "cta": "Ver", "kind": "url", "url": "ansible_ops.index"})
     if pl["awaiting"]:
         a.append({"level": "info", "text": f"{pl['awaiting']} item(ns) simulados a aguardar o seu OK", "cta": "Rever e aprovar", "kind": "link", "plan_id": pl["awaiting_plans"][0]["id"] if pl["awaiting_plans"] else None})
     if up["never_scanned"] and fleet["agents"]:

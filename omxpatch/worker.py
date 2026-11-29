@@ -128,6 +128,12 @@ class Worker:
         cfg = self.app.config
         deploy.requeue_stale(tenant.id)
         try:
+            from .engine import watchdog
+            watchdog.sweep(tenant, now)               # falha de motor / falta de resposta: erro explícito, nunca silêncio
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Watchdog %s: %s", tenant.slug, exc)
+            db.session.rollback()
+        try:
             from .engine import itsm
             itsm.tick(tenant)                    # estado das changes pedidas (só se a gestão de changes estiver ativada)
             db.session.commit()
@@ -213,10 +219,15 @@ class Worker:
     # ------------------------------------------------------------------ modo sem agente (Ansible)
 
     def _run_ansible_tasks(self, tenant: Tenant) -> int:
-        if not self.app.config["ANSIBLE_ENABLED"]:
-            return 0
+        from .engine import native_exec
+        ansible_on = bool(self.app.config["ANSIBLE_ENABLED"])
         n = 0
         for t in Task.query.filter_by(tenant_id=tenant.id, mode="ansible", status="queued").limit(8):
+            if not ansible_on and t.type not in native_exec.NATIVE_TYPES:       # nunca deixar a tarefa «Em fila» para sempre
+                deploy.complete_task(t, {"status": "failed", "output": "O motor Ansible está desativado ou indisponível neste servidor. Ative-o em Sistema → Configuração "
+                                                                       "(ansible.enabled) e execute: sudo /opt/omxpatch/venv/bin/omxpatch ansible-doctor --fix"})
+                db.session.commit()
+                continue
             with self._lock:
                 if t.id in self._busy:
                     continue
@@ -235,6 +246,9 @@ class Worker:
                     report = ansible_runner.run_task(task)
                 except ansible_runner.AnsibleUnavailable as exc:
                     report = {"status": "failed", "output": str(exc)}
+                db.session.refresh(task)
+                if task.status != "running":                       # o watchdog já a deu como sem resposta: resultado tardio descartado
+                    return
                 deploy.complete_task(task, report)
                 db.session.commit()
             except Exception as exc:  # noqa: BLE001

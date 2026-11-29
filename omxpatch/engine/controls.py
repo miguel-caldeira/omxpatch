@@ -228,7 +228,7 @@ def apply(c: ControlAction, tenant: Tenant) -> ControlAction:
     if local_fw:
         op = {"op": "firewall_block_port" if c.action == "block_port" else "firewall_block_ioc",
               "name": rule_name(c.cve_id, c.action, c.params_data.get("port", "")), **c.params_data}
-        mode = "ansible" if (asset.connection == "ansible" and asset.agent is None) else "agent"
+        mode = asset.exec_mode
         t = Task(tenant_id=tenant.id, type="control", asset_id=asset.id, exposure_id=c.exposure_id, mode=mode,
                  status="queued", payload=json.dumps({"control_id": c.id, **op}))
         db.session.add(t)

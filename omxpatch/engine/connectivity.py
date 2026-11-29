@@ -11,8 +11,9 @@ from ..transports import AuthError, ConnectError, TransportError
 from . import ansible_engine as eng, ansible_runner
 
 
-def _step(steps: list, name: str, ok: bool, detail: str = "", hint: str = "") -> bool:
-    steps.append({"name": name, "ok": ok, "detail": detail, "hint": hint})
+def _step(steps: list, name: str, ok: bool, detail: str = "", hint: str = "", warn: bool = False) -> bool:
+    """``warn``: o passo pode falhar sem impedir a gestão (só aviso a amarelo)."""
+    steps.append({"name": name, "ok": ok, "detail": detail, "hint": hint, "warn": warn and not ok})
     return ok
 
 
@@ -82,7 +83,7 @@ def check(asset: Asset) -> dict:
         _api(steps, host, v, asset)
     else:
         _step(steps, "Autenticação", True, "WinRM: portas abertas. A autenticação é validada na primeira tarefa (use o SSH ou o WMI para um teste completo).")
-    return {"ok": all(s["ok"] for s in steps), "transport": transport, "steps": steps}
+    return {"ok": all(s["ok"] or s.get("warn") for s in steps), "transport": transport, "steps": steps}
 
 
 def _wmi(steps, host, v):
@@ -137,7 +138,7 @@ def _ssh(steps, host, v, cfg, conn):
             if not uid0:
                 s = t.run("sudo -n true", timeout=20)
                 _step(steps, "sudo sem palavra-passe", s.rc == 0, "disponível" if s.rc == 0 else "o utilizador não é root e o sudo pede palavra-passe",
-                      "" if s.rc == 0 else "As atualizações precisam de root: adicione «NOPASSWD» ao sudoers do utilizador ou marque na credencial «usar a palavra-passe também para sudo».")
+                      "" if s.rc == 0 else "Aviso: o inventário e a avaliação funcionam, mas aplicar atualizações exige root: adicione «NOPASSWD» ao sudoers do utilizador ou marque na credencial «usar a palavra-passe também para sudo».", warn=True)
     except (AuthError, ConnectError, TransportError) as exc:
         _step(steps, "Autenticação SSH", False, str(exc), "Confirme o utilizador e a palavra-passe/chave; a chave do equipamento é aceite na 1.ª ligação (Sistema → Configuração).")
     finally:

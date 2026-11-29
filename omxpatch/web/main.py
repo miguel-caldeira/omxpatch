@@ -274,11 +274,27 @@ def asset_delete(asset_id: int):
 @roles_required("admin", "user")
 def asset_inventory(asset_id: int):
     asset = get_scoped_or_404(Asset, asset_id)
-    mode = "ansible" if (asset.connection == "ansible" and asset.agent is None) else "agent"
+    mode = asset.exec_mode
     db.session.add(Task(tenant_id=asset.tenant_id, type="inventory", asset_id=asset.id, mode=mode, status="queued",
                         payload="{}"))
     db.session.commit()
     flash("Inventário pedido.", "info")
+    return redirect(url_for("main.asset_detail", asset_id=asset.id))
+
+
+@bp.route("/assets/<int:asset_id>/updates-scan", methods=["POST"])
+@login_required
+@roles_required("admin", "user")
+def asset_updates_scan(asset_id: int):
+    """Descobrir as atualizações pendentes de um ativo SEM agente (por SSH/WMI, sem Ansible). Com agente, usa-se «Descobrir agora»."""
+    asset = get_scoped_or_404(Asset, asset_id)
+    if asset.exec_mode != "ansible":
+        flash("Este ativo tem agente: a descoberta faz-se em Atualizações → «Descobrir agora».", "info")
+        return redirect(url_for("main.asset_detail", asset_id=asset.id))
+    db.session.add(Task(tenant_id=asset.tenant_id, type="update_scan", asset_id=asset.id, mode="ansible", status="queued", payload="{}"))
+    audit("asset_updates_scan", asset.name)
+    db.session.commit()
+    flash("Descoberta de atualizações pedida (sem agente, por SSH/WMI). O resultado aparece em «Atualizações disponíveis» e em Tarefas recentes.", "info")
     return redirect(url_for("main.asset_detail", asset_id=asset.id))
 
 

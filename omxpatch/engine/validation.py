@@ -40,7 +40,7 @@ def schedule(ex: Exposure, tenant: Tenant, source_task: Task | None = None, dela
                "patched_at": (ex.patched_at or utcnow()).isoformat(),
                "patched_at_epoch": calendar.timegm((ex.patched_at or utcnow()).timetuple()),
                "collect_software": True}
-    mode = "ansible" if (asset.connection == "ansible" and asset.agent is None) else "agent"
+    mode = asset.exec_mode
     t = Task(tenant_id=ex.tenant_id, type="validate", asset_id=asset.id, exposure_id=ex.id, mode=mode,
              status="queued" if not delay_minutes else "pending",
              not_before=utcnow() + timedelta(minutes=delay_minutes) if delay_minutes else None,

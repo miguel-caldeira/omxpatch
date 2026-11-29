@@ -91,9 +91,24 @@ def _m0002_poll_indexes(conn) -> None:
     _index(conn, "ix_agents_last_seen", "agents", "last_seen")
 
 
+def _m0003_repair_agentless_assets(conn) -> None:
+    """Ativos «sem agente» que o inventário passou indevidamente a «agent» (sem agente ativo, mas com credencial/utilizador/transporte do Ansible):
+    voltam ao Ansible, e as tarefas que ficaram em fila à espera de um agente passam a ser executadas sem agente."""
+    from sqlalchemy import bindparam
+    ids = [r[0] for r in conn.execute(text(
+        "SELECT id FROM assets WHERE connection = 'agent' AND (credential_id IS NOT NULL OR (ansible_user IS NOT NULL AND ansible_user <> '') "
+        "OR (ansible_transport IS NOT NULL AND ansible_transport <> '')) "
+        "AND id NOT IN (SELECT asset_id FROM agents WHERE asset_id IS NOT NULL AND revoked = FALSE)"))]
+    if not ids:
+        return
+    conn.execute(text("UPDATE assets SET connection = 'ansible' WHERE id IN :ids").bindparams(bindparam("ids", expanding=True)), {"ids": ids})
+    conn.execute(text("UPDATE tasks SET mode = 'ansible' WHERE mode = 'agent' AND status = 'queued' AND asset_id IN :ids").bindparams(bindparam("ids", expanding=True)), {"ids": ids})
+
+
 MIGRATIONS: list[tuple[str, str, object]] = [
     ("0001_baseline", "Esquema inicial (colunas em falta acrescentadas automaticamente)", _m0001_baseline),
     ("0002_poll_indexes", "Índices para o contacto dos agentes", _m0002_poll_indexes),
+    ("0003_repair_agentless_assets", "Ativos sem agente que o inventário tinha passado a «agent» voltam ao Ansible", _m0003_repair_agentless_assets),
 ]
 
 

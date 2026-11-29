@@ -2,6 +2,15 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Em `releases/<versão>/` (com `SHA256SUMS`) fica **apenas a versão atual**; as anteriores são removidas a cada nova versão (`packaging/prune_old_versions.sh`) e continuam acessíveis no histórico do git.
 
+## 1.47.20261129 — Acesso sem agente corrigido de raiz e erros garantidos
+- **Defeito principal:** depois de um inventário, o ativo «sem agente» passava a «agent» (o inventário tratava-o como vindo de um agente). Saía do painel do Motor Ansible e as tarefas seguintes ficavam **«Em fila» para sempre**, à espera de um agente que não existe. Corrigido na origem; uma migração (0003) repõe os ativos já afetados e passa as suas tarefas em fila para o acesso sem agente.
+- **Inventário e descoberta de atualizações sem agente e sem Ansible:** executados diretamente por **SSH (Linux/macOS)** e **WMI (Windows)**, com a mesma lógica do agente (apt/dnf/zypper e Windows Update). Botão «Descobrir atualizações (sem agente)» na página do ativo. O Ansible deixa de ser pré-requisito para ver o estado de um ativo.
+- **Erros garantidos — nada falha em silêncio:** novo *watchdog* no worker que dá erro explícito (causa e o que fazer) a tarefas sem resposta do motor (pendurada além do limite por tipo), em fila sem nenhum motor a aceitar (worker parado), ou para ativos sem agente; tarefas sem agente quando o Ansible está desativado falham logo com instruções. O resultado tardio de uma tarefa já dada como falhada é descartado. As falhas são registadas e notificadas.
+- **Worker visível:** alerta crítico no Centro de comando e faixa vermelha no Motor Ansible quando o worker não completa ciclos; contador de tarefas sem agente falhadas nas últimas 24 h.
+- «Testar ligação»: a falta de `sudo` passa a aviso (⚠) em vez de falha — o inventário e a avaliação funcionam sem root; só aplicar atualizações o exige.
+- Parâmetros novos (Sistema → Configuração): tempo máximo de tarefas sem agente, tempo em fila e abandono de tarefas para agentes sem contacto.
+- Ainda dependem do Ansible (com erro claro se faltar): aplicar atualizações/patches, validação e controlos em ativos sem agente.
+
 ## 1.46.20261129 — Pacotes e instaladores refeitos
 - Pacotes e instaladores nativos (.deb, .rpm, .pkg, .exe) reconstruídos a partir do código que passou o CI completo. Sem alterações funcionais face à 1.45.
 
