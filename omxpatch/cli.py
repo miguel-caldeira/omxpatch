@@ -509,7 +509,7 @@ def cmd_lab_check(args) -> int:
                 t = labcheck.parse_target(spec)
                 pw = t["password"] or args.password or (getpass.getpass(f"Palavra-passe de {t['user']}@{t['host']}: ") if not args.key else "")
                 key = Path(args.key).read_text() if args.key else ""
-                labcheck.check_host(rep, kind, t["host"], t["user"], pw, key, t["port"], args.domain, args.deep)
+                labcheck.check_host(rep, kind, t["host"], t["user"], pw, key, t["port"], args.domain, args.deep, args.apply)
         for spec in args.firewall or []:
             plat, _, rest = spec.partition("=")
             url, _, token = rest.partition("@")
@@ -587,7 +587,7 @@ def main(argv=None) -> int:
     lc.add_argument("--omxvuln", metavar="https://HOST@TOKEN", help="API do OMXVuln"); lc.add_argument("--omxvuln-tenant", default="")
     lc.add_argument("--password", default="", help="palavra-passe comum aos servidores (ou pedida)"); lc.add_argument("--key", default="", help="ficheiro da chave SSH privada")
     lc.add_argument("--domain", default=""); lc.add_argument("--deep", action="store_true", help="Windows: prova a permissão SYSTEM (cria e apaga uma tarefa agendada inofensiva)")
-    lc.add_argument("--insecure", action="store_true", help="não validar certificados HTTPS (só em laboratório)"); lc.add_argument("--out", default="", help="prefixo dos ficheiros do relatório")
+    lc.add_argument("--apply", action="store_true", help="Linux: ALTERA o equipamento — instala 1 atualização pendente e valida (só em VM/contentor descartável)"); lc.add_argument("--insecure", action="store_true", help="não validar certificados HTTPS (só em laboratório)"); lc.add_argument("--out", default="", help="prefixo dos ficheiros do relatório")
     lc.set_defaults(fn=cmd_lab_check)
     ad = sub.add_parser("ansible-doctor"); ad.add_argument("--fix", action="store_true"); ad.add_argument("--wheels", default=""); ad.add_argument("--collections", default=""); ad.set_defaults(fn=cmd_ansible_doctor)
     sub.add_parser("intel-sync").set_defaults(fn=cmd_intel_sync)

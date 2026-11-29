@@ -74,6 +74,45 @@ jobs:
           name: validation-${{ matrix.os }}
           path: validation-report.*
 
+  agentless-real-linux:        # acesso SEM agente num Linux REAL (contentor com sshd): inventário, atualizações, simulação (dry-run) e instalação a sério
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "debian:12", "fedora:40"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install --require-hashes -r requirements.lock && pip install -r packaging/requirements-ansible.txt
+      - run: bash packaging/ci/ssh_container.sh "${{ matrix.image }}"
+      - name: "lab-check --apply (instala 1 atualização pendente no contentor descartável)"
+        run: python -m omxpatch lab-check --linux "omx:omxpass@127.0.0.1:$SSH_PORT" --apply --out "real-linux-$(echo '${{ matrix.image }}' | tr ':/' '--')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agentless-linux-${{ strategy.job-index }}
+          path: real-linux-*.*
+
+  agentless-real-windows:      # acesso SEM agente (WMI/SMB) a um Windows REAL (o próprio runner, administrador local criado para o teste)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true    # evidência: o loopback WMI/DCOM pode ser recusado pelo Windows; o relatório diz o que falhou
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install --require-hashes -r requirements.lock && pip install -r packaging/requirements-ansible.txt
+      - run: ./packaging/ci/windows_admin.ps1
+        shell: pwsh
+      - name: "lab-check --deep contra o próprio runner"
+        shell: bash
+        run: python -m omxpatch lab-check --windows "omxci:Omx-Ci-Pass-1!@$WIN_IP" --deep --out real-windows
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: agentless-windows, path: real-windows.*, if-no-files-found: ignore}
+
   ui:                         # interface num navegador real (Chromium): páginas, menu e erros de JavaScript/CSP
     runs-on: ubuntu-24.04
     steps:

@@ -71,7 +71,8 @@ def start(tenant: Tenant, patch: Patch, asset: Asset, user=None, campaign: Campa
     db.session.flush()
     srv = server_checks(tenant, patch, asset)
     blocked = [c for c in srv if c["status"] == "block"]
-    if blocked or asset.live_agent is None:
+    agentless = asset.live_agent is None and asset.exec_mode == "ansible" and asset.os_family in ("linux", "windows") and not blocked
+    if blocked or (asset.live_agent is None and not agentless):
         extra = [] if blocked else [{"id": "limited", "label": "Simulação limitada", "status": "warn",
                                      "detail": "Ativo sem agente (Ansible): só foram feitas as verificações do servidor"}]
         pf.checks = json.dumps(srv + extra, ensure_ascii=False)
@@ -80,7 +81,7 @@ def start(tenant: Tenant, patch: Patch, asset: Asset, user=None, campaign: Campa
     payload = deploy.patch_payload(campaign or _no_campaign(), patch, asset)
     payload["preflight_id"] = pf.id
     t = Task(tenant_id=tenant.id, type="simulate", asset_id=asset.id, patch_id=patch.id, campaign_id=campaign.id if campaign else None,
-             ring=asset.ring, mode="agent", status="queued", payload=json.dumps(payload))
+             ring=asset.ring, mode="ansible" if agentless else "agent", status="queued", payload=json.dumps(payload))
     db.session.add(t)
     db.session.flush()
     pf.task_id = t.id

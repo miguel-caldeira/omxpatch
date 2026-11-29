@@ -50,8 +50,8 @@ def _tcp(host: str, port: int) -> tuple[bool, str]:
         return False, str(exc)
 
 
-def check_host(rep: Report, kind: str, host: str, user: str, password: str = "", key: str = "", port: int = 0, domain: str = "", deep: bool = False) -> None:
-    """kind: ssh (Linux/macOS) | wmi (Windows)."""
+def check_host(rep: Report, kind: str, host: str, user: str, password: str = "", key: str = "", port: int = 0, domain: str = "", deep: bool = False, apply: bool = False) -> None:
+    """kind: ssh (Linux/macOS) | wmi (Windows). ``apply``: ALTERA o equipamento (instala 1 atualização pendente) — só em VM/contentor descartável."""
     from .engine import native_exec
     from .engine.native_patch import _wua_system  # noqa: F401  (existência do caminho de instalação)
     sec = f"Servidor {host} ({'Windows · WMI' if kind == 'wmi' else 'Linux/macOS · SSH'})"
@@ -100,12 +100,14 @@ def check_host(rep: Report, kind: str, host: str, user: str, password: str = "",
                 rep.add(sec, "Inventário", FAIL, inv.get("output", ""), "Veja a causa acima.")
             else:
                 rep.add(sec, "Inventário", OK, f"{inv.get('os_name', '')} · {len(inv.get('software', []))} itens de software · IP {inv.get('ip', '')} · {len(inv.get('open_ports', []))} portas à escuta")
+            items = []
             try:
                 items, src, note = native_exec.collect_updates(t, kind)
                 sec_n = sum(1 for i in items if i.get("category") == "security")
                 rep.add(sec, "Descoberta de atualizações", OK, f"{note} ({src}; {sec_n} de segurança)")
             except Exception as exc:  # noqa: BLE001
                 rep.add(sec, "Descoberta de atualizações", FAIL, exc, "Windows: serviço Windows Update/WSUS e acesso à rede; Linux: gestor de pacotes e repositórios.")
+            _simulate_and_apply(rep, sec, t, kind, items, apply)
             if kind == "wmi":
                 svc = t.run('powershell -NoProfile -Command "(Get-Service wuauserv).Status"', timeout=60)
                 rep.add(sec, "Serviço Windows Update (wuauserv)", OK if svc.rc == 0 else WARN, svc.out.strip()[:80], "")
@@ -123,6 +125,38 @@ def check_host(rep: Report, kind: str, host: str, user: str, password: str = "",
         rep.add(sec, "Ligação", FAIL, exc, "Veja a mensagem; portas, firewall e serviços (Windows: WMI e Partilha de ficheiros).")
     except Exception as exc:  # noqa: BLE001
         rep.add(sec, "Erro inesperado", FAIL, f"{type(exc).__name__}: {exc}", "Envie este relatório para análise.")
+
+
+def _simulate_and_apply(rep: Report, sec: str, t, kind: str, items: list, apply: bool) -> None:
+    """Simulação prévia real (sem instalar) e, só com ``apply``, a instalação de 1 atualização pendente com verificação da versão."""
+    from .engine import native_patch
+    try:
+        if kind == "wmi":
+            sim = native_patch.windows_simulate(t, {"installer": "wua", "package": "", "reboot_policy": "if_needed"})
+        else:
+            cand = next((i for i in items if i.get("category") == "security" and i.get("package")), None) or next((i for i in items if i.get("package")), None)
+            if cand is None:
+                rep.add(sec, "Simulação prévia (dry-run)", OK, "sem atualizações pendentes para simular")
+                return
+            sim = native_patch.linux_simulate(t, {"installer": cand.get("installer") or "apt", "package": cand["package"], "reboot_policy": "if_needed"})
+        chk = sim.get("checks", [])
+        worst = ("block" if any(c["status"] == "block" and c["id"] != "privileges" for c in chk)
+                 else "warn" if any(c["status"] in ("warn", "block") for c in chk) else "ok")          # sem privilégios já é avisado acima: não reprova a validação só de leitura
+        pr = sim.get("predicted") or {}
+        rep.add(sec, "Simulação prévia (dry-run real, sem instalar)", FAIL if worst == "block" else (WARN if worst == "warn" else OK),
+                f"{pr.get('version_before') or '—'} → {pr.get('version_after') or '—'} · " + "; ".join(f"{c['id']}={c['status']}" for c in sim.get("checks", [])),
+                "" if worst != "block" else "Veja o bloqueio indicado (privilégios, espaço, remoção de pacotes…).")
+        if kind == "ssh" and apply and worst != "block" and not pr.get("noop") and not any(c["id"] == "privileges" and c["status"] == "block" for c in chk):
+            res = native_patch.linux_patch(t, {"package": cand["package"], "reboot_policy": "none"})
+            ok = res.get("status") == "succeeded"
+            rep.add(sec, f"Instalar a atualização de {cand['package']} (altera o equipamento)", OK if ok else FAIL,
+                    f"{res.get('previous_version') or '—'} → {res.get('installed_version') or '—'}", "" if ok else res.get("output", "")[-300:])
+            if ok and pr.get("version_after") and str(pr["version_after"]).split(":")[-1] not in str(res.get("installed_version")):
+                rep.add(sec, "Versão instalada = versão prevista pela simulação", WARN, f"prevista {pr['version_after']}, instalada {res.get('installed_version')}", "")
+            val = native_patch.linux_validate(t, {"patch": {"package": cand["package"], "version_fixed": pr.get("version_after") or ""}})
+            rep.add(sec, "Validação pós-instalação", OK if val.get("checks", {}).get("patch_installed") is not False else FAIL, val.get("output", ""))
+    except Exception as exc:  # noqa: BLE001
+        rep.add(sec, "Simulação prévia (dry-run)", FAIL, f"{type(exc).__name__}: {exc}", "Envie este relatório para análise.")
 
 
 def check_firewall(rep: Report, platform: str, url: str, token: str, verify: bool = True, opts: dict | None = None) -> None:
