@@ -27,7 +27,7 @@ def supports(task: Task) -> bool:
     """A tarefa tem implementação nativa (SSH/WMI)? Se não, usa-se o Ansible (ou o agente)."""
     a, p = task.asset, task.payload_data
     win = a.os_family == "windows"
-    if task.type in ("validate", "simulate"):
+    if task.type in ("validate", "simulate", "rollback"):
         return a.os_family in ("windows", "linux")
     if task.type == "patch":
         inst = str(p.get("installer") or "").lower()
@@ -38,6 +38,46 @@ def supports(task: Task) -> bool:
             return True
         return win and scope == "os" and task.type == "os_update"
     return False
+
+
+# --------------------------------------------------------------------------- scripts antes/depois (campanha)
+
+
+def _script_cmd(t, kind: str, script: str) -> tuple[int, str]:
+    """Executa um script da campanha no equipamento: ``sh -c`` (SSH, com o sudo do transporte) ou PowerShell (WMI, por ficheiro temporário)."""
+    if kind == "linux":
+        from .native_exec import _Remote
+        r = _Remote(t).run(["sh", "-c", script], 900)
+        return r.rc, r.out[-3000:]
+    ident = uuid.uuid4().hex[:10]
+    ps = rf"C:\Windows\Temp\omx-script-{ident}.ps1"
+    _put_text(t, ps, script)
+    try:
+        r = t.run(f'powershell -NoProfile -ExecutionPolicy Bypass -File "{ps}"', timeout=900)
+        return r.rc, (r.out + r.err)[-3000:]
+    finally:
+        try:
+            t.run(f'del /f /q "{ps}"', timeout=30)
+        except TransportError:
+            pass
+
+
+def with_scripts(t, kind: str, p: dict, install) -> dict:
+    """Pré-script (falhar = não instala) → instalação → pós-script (falhar = aviso, o patch fica instalado)."""
+    pre, post = str(p.get("pre_script") or "").strip(), str(p.get("post_script") or "").strip()
+    log = ""
+    if pre:
+        rc, out = _script_cmd(t, kind, pre)
+        if rc != 0:
+            return {"status": "failed", "pre_script_failed": True, "output": f"Pré-script falhou (código {rc}): o patch NÃO foi instalado.\n{out}"}
+        log += f"Pré-script ok.\n{out}\n" if out.strip() else "Pré-script ok.\n"
+    rep = install()
+    if post and rep.get("status") == "succeeded":
+        rc, out = _script_cmd(t, kind, post)
+        rep["post_script_ok"] = rc == 0
+        log += (f"\n⚠ Pós-script falhou (código {rc}); o patch ficou instalado.\n{out}" if rc != 0 else f"\nPós-script ok.\n{out}")
+    rep["output"] = log + rep.get("output", "") if pre and not post else (log + "\n" + rep.get("output", "") if log else rep.get("output", ""))
+    return rep
 
 
 # --------------------------------------------------------------------------- Linux
@@ -360,6 +400,50 @@ def windows_os_update(t, p: dict) -> dict:
 # --------------------------------------------------------------------------- entrada
 
 
+# --------------------------------------------------------------------------- reverter um patch (sem agente)
+
+VER_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+:~_\-]{0,100}$")
+
+
+def linux_rollback(t, p: dict) -> dict:
+    """Volta à versão anterior do pacote (apt: pacote=versão; dnf: downgrade; zypper: --oldpackage) e confirma a versão."""
+    from .native_exec import _Remote
+    rem = _Remote(t)
+    if why := _need_root(rem):
+        return {"status": "failed", "output": why}
+    pkg, ver = str(p.get("package") or p.get("uid") or ""), str(p.get("target_version") or "")
+    if not SAFE_PKG.match(pkg) or not VER_OK.match(ver):
+        return {"status": "failed", "output": f"Pacote ou versão inválidos: {pkg[:60]!r} / {ver[:60]!r}"}
+    mgr = _mgr(rem)
+    if not mgr:
+        return {"status": "failed", "output": "Nenhum gestor de pacotes suportado no equipamento (apt, dnf/yum, zypper)."}
+    before = _version(rem, mgr, pkg)
+    if mgr == "apt-get":
+        cmd, env = ["apt-get", "install", "-y", "-q", "--allow-downgrades", f"{pkg}={ver}"], APT_ENV
+    elif mgr in ("dnf", "yum"):
+        cmd, env = [mgr, "downgrade", "-y", f"{pkg}-{ver}"], {}
+    else:
+        cmd, env = ["zypper", "--non-interactive", "install", "--oldpackage", f"{pkg}={ver}"], {}
+    r = rem.run(cmd, 3600, env=env)
+    after = _version(rem, mgr, pkg)
+    ok = r.rc == 0 and after == ver
+    out = r.out[-6000:] + f"\n\nVersão: {before or '—'} → {after or '—'} (pretendida {ver})"
+    if not ok:
+        out = ("A versão anterior não está disponível nos repositórios ou o gestor recusou. " if r.rc else "A versão instalada não é a pretendida. ") + out
+    return {"status": "succeeded" if ok else "failed", "installed_version": after, "previous_version": before, "reboot_pending": False, "output": out}
+
+
+def windows_rollback(t, p: dict) -> dict:
+    """Desinstala o KB do Windows Update (wusa /uninstall). 2359302 = o KB já não está instalado; 3010 = reinício necessário."""
+    kb = str(p.get("package") or p.get("uid") or "")
+    if not KB_RE.match(kb):
+        return {"status": "failed", "output": "No Windows só se reverte um KB (KB1234567). MSI/EXE não têm reversão genérica."}
+    r = t.run(f"wusa /uninstall /kb:{kb[2:]} /quiet /norestart", timeout=3600)
+    ok = r.rc in (0, 3010, 2359302)
+    note = {0: "KB desinstalado.", 3010: "KB desinstalado: é preciso reiniciar para concluir.", 2359302: "O KB já não estava instalado."}.get(r.rc, f"wusa terminou com o código {r.rc}: alguns KB (atualizações cumulativas ou de servicing) não são desinstaláveis.")
+    return {"status": "succeeded" if ok else "failed", "installed_version": "", "previous_version": kb, "reboot_pending": r.rc == 3010, "output": note + "\n" + (r.out + r.err).strip()[-1500:]}
+
+
 # --------------------------------------------------------------------------- simulação prévia (sem instalar)
 
 
@@ -504,9 +588,9 @@ def run(task: Task) -> dict:
     try:
         with t:
             if kind == "wmi":
-                fn = {"patch": windows_patch, "validate": windows_validate, "os_update": windows_os_update, "simulate": windows_simulate}.get(task.type)
+                fn = {"patch": windows_patch, "validate": windows_validate, "os_update": windows_os_update, "simulate": windows_simulate, "rollback": windows_rollback}.get(task.type)
             else:
-                fn = {"patch": linux_patch, "validate": linux_validate, "os_update": linux_os_update, "sw_update": linux_os_update, "simulate": linux_simulate}.get(task.type)
+                fn = {"patch": linux_patch, "validate": linux_validate, "os_update": linux_os_update, "sw_update": linux_os_update, "simulate": linux_simulate, "rollback": linux_rollback}.get(task.type)
             if fn is None:
                 return {"status": "failed", "output": f"Operação {task.type} sem implementação nativa para este sistema: use o agente ou ative o Ansible."}
             if task.type in ("patch", "simulate") and task.patch is not None:
@@ -516,6 +600,8 @@ def run(task: Task) -> dict:
                 path = patches.local_path(task.patch, db.session.get(Tenant, task.tenant_id))
                 if path is not None:
                     p["local_file"] = str(path)
+            if task.type == "patch" and (p.get("pre_script") or p.get("post_script")):
+                return with_scripts(t, "windows" if kind == "wmi" else "linux", p, lambda: fn(t, p))
             return fn(t, p)
     except (AuthError, ConnectError, TransportError) as exc:
         return {"status": "failed", "output": native_exec._explain(exc, kind)}

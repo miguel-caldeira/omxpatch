@@ -209,11 +209,12 @@ def campaign_new():
                 bandwidth_kbps=int(f.get("bandwidth_kbps") or 0), reboot_policy=f.get("reboot_policy", "if_needed"),
                 emergency=bool(f.get("emergency")), force=bool(f.get("force")), auto_promote=bool(f.get("auto_promote")),
                 respect_windows=bool(f.get("respect_windows")), require_preflight=bool(f.get("require_preflight")),
-                deadline_at=parse_date(f.get("deadline_at", "")))
+                deadline_at=parse_date(f.get("deadline_at", "")),
+                pre_script=f.get("pre_script", "") if _user().has_role("admin") else "", post_script=f.get("post_script", "") if _user().has_role("admin") else "")
         except deploy.PatchBlocked as exc:
             flash(str(exc), "danger")
             return render_template("campaigns/form.html", patch=patch, form=f, intel=patches.intelligence(patch)), 400
-        audit("campaign_created", f"#{c.id} {patch.patch_uid}")
+        audit("campaign_created", f"#{c.id} {patch.patch_uid}" + (" com scripts antes/depois" if c.pre_script or c.post_script else ""))
         db.session.commit()
         return redirect(url_for("patching.campaign_detail", campaign_id=c.id))
     form = {"use_rings": "1", "auto_promote": "1", "respect_windows": "1", "require_preflight": "1", "reboot_policy": "if_needed",
@@ -269,8 +270,31 @@ def campaign_action(campaign_id: int, action: str):
 @bp.route("/tasks/<int:task_id>")
 @login_required
 def task_detail(task_id: int):
+    from ..engine import rollback
     t = get_scoped_or_404(Task, task_id)
-    return render_template("campaigns/task.html", t=t)
+    can, why = rollback.eligible(t)
+    return render_template("campaigns/task.html", t=t, can_rollback=can, rollback_why=why)
+
+
+@bp.route("/tasks/<int:task_id>/rollback", methods=["POST"])
+@login_required
+@roles_required("admin", "user")
+def task_rollback(task_id: int):
+    """Reverte um patch aplicado: volta à versão anterior (Linux) ou desinstala o KB (Windows). Exige confirmação."""
+    from ..engine import rollback
+    origin = get_scoped_or_404(Task, task_id)
+    if not request.form.get("confirm_ok"):
+        flash("Confirme a caixa «OK» para reverter o patch.", "danger")
+        return redirect(url_for("patching.task_detail", task_id=origin.id))
+    try:
+        t = rollback.start(require_tenant(), origin, _user())
+    except ValueError as exc:
+        flash(str(exc), "danger")
+        return redirect(url_for("patching.task_detail", task_id=origin.id))
+    audit("patch_rollback", f"tarefa {origin.id} → reversão {t.id} em {origin.asset.name}")
+    db.session.commit()
+    flash(f"Reversão pedida (tarefa {t.id}). O resultado aparece nesta página e em Tarefas.", "success")
+    return redirect(url_for("patching.task_detail", task_id=t.id))
 
 
 @bp.route("/tasks/<int:task_id>/retry", methods=["POST"])

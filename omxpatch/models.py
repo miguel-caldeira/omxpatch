@@ -690,6 +690,8 @@ class Campaign(TimestampMixin, db.Model):
     emergency = db.Column(db.Boolean, default=False, nullable=False)
     deadline_at = db.Column(db.DateTime, nullable=True)           # I3: depois do prazo ignora as janelas (nunca as congelações)
     require_preflight = db.Column(db.Boolean, default=False, nullable=False)   # só instala após simulação prévia sem bloqueios
+    pre_script = db.Column(db.Text, default="")                   # corre ANTES de instalar (falhar = não instala); só com PATCH_SCRIPTS_ENABLED
+    post_script = db.Column(db.Text, default="")                  # corre DEPOIS de instalar com sucesso (falhar = aviso)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     started_at = db.Column(db.DateTime, nullable=True)
     finished_at = db.Column(db.DateTime, nullable=True)

@@ -78,3 +78,7 @@ def simulate(p: dict, stage) -> dict:
             pred["noop"] = True
             add("applicability", "Simulação (softwareupdate -l)", "info", f"{label} não é oferecida a este equipamento")
     return {"checks": checks, "predicted": pred}
+
+
+def rollback(p: dict) -> dict:
+    raise PatchError("Reversão de patches não suportada no macOS: use o Time Machine ou reinstale a versão anterior")

@@ -144,6 +144,16 @@ def apply(p: dict, download) -> dict:
     return {"status": "succeeded" if ok else "failed", "output": out, "reboot_pending": reboot}
 
 
+def rollback(p: dict) -> dict:
+    """Desinstala o KB do Windows Update (wusa /uninstall). 2359302 = já não estava instalado; 3010 = é preciso reiniciar."""
+    kb = _kb(p)
+    r = run(["wusa.exe", "/uninstall", f"/kb:{kb[2:]}", "/quiet", "/norestart"], 3600)
+    ok = r.rc in (0, 3010, 2359302)
+    note = {0: "KB desinstalado.", 3010: "KB desinstalado: é preciso reiniciar para concluir.", 2359302: "O KB já não estava instalado."}.get(
+        r.rc, f"wusa terminou com o código {r.rc}: algumas atualizações cumulativas não são desinstaláveis.")
+    return {"status": "succeeded" if ok else "failed", "output": note + "\n" + r.out, "reboot_pending": r.rc == 3010}
+
+
 # --------------------------------------------------------------------------- simulação (sem instalar)
 
 

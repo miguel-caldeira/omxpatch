@@ -14,6 +14,10 @@
 <label class="chk"><input type="checkbox" name="auto_promote" value="1" {{ 'checked' if form.get('auto_promote') }}> Promover automaticamente quando os critérios do anel forem cumpridos</label>
 <label class="chk"><input type="checkbox" name="respect_windows" value="1" {{ 'checked' if form.get('respect_windows') }}> Respeitar janelas de manutenção</label>
 <label class="chk"><input type="checkbox" name="require_preflight" value="1" {{ 'checked' if form.get('require_preflight') }}> Exigir simulação prévia: só instala nos ativos em que a simulação não bloqueia (bloqueados e já atualizados ficam ignorados com o motivo)</label>
+{% if current_user.has_role('admin') %}<details><summary class="small">Scripts antes/depois da instalação (avançado — executam código como root/SYSTEM)</summary>
+<p class="small muted">Exigem «Permitir scripts» em Sistema → Configuração. Pré-script: se falhar (código ≠ 0) o patch <b>não</b> é instalado. Pós-script: se falhar, o patch fica instalado e há um aviso. Linux/macOS: shell; Windows: PowerShell. Correm com o agente ou por SSH/WMI.</p>
+<label for="pre_script">Pré-script</label><textarea id="pre_script" name="pre_script" rows="3" maxlength="4000">{{ form.get('pre_script', '') }}</textarea>
+<label for="post_script">Pós-script</label><textarea id="post_script" name="post_script" rows="3" maxlength="4000">{{ form.get('post_script', '') }}</textarea></details>{% endif %}
 <label class="chk"><input type="checkbox" name="use_wol" value="1" {{ 'checked' if form.get('use_wol') }}> Wake-on-LAN para ativos desligados</label>
 <label class="chk"><input type="checkbox" name="emergency" value="1"> Emergência (ignora janelas permitidas e o período de observação dos anéis)</label>
 {% if intel.level == 'hold' %}<label class="chk"><input type="checkbox" name="force" value="1"> Aplicar mesmo assim (a Patch Intelligence recomenda não aplicar; decisão registada)</label>{% endif %}

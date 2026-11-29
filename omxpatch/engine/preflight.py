@@ -91,6 +91,7 @@ def start(tenant: Tenant, patch: Patch, asset: Asset, user=None, campaign: Campa
 
 class _no_campaign:                      # valores por omissão quando se simula fora de uma campanha
     reboot_policy, bandwidth_kbps, emergency = "if_needed", 0, False
+    pre_script = post_script = ""
 
 
 def on_report(task: Task, report: dict) -> None:

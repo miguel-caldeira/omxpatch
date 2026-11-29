@@ -73,6 +73,7 @@ CATALOG: dict[str, tuple] = {
     "TASK_RETENTION_DAYS": ("Retenção de tarefas concluídas (dias)", "Dados", "int", 0, 3650, False, "0 = guardar sempre."),
     "RATE_ENROLL_PER_MIN": ("Registos por IP/minuto", "Segurança", "int", 0, 100000, True, "Proteção contra adivinhação de tokens e inundação; 0 = sem limite."),
     "RATE_AGENT_PER_MIN": ("Pedidos por agente/minuto", "Segurança", "int", 0, 100000, True, "0 = sem limite."),
+    "PATCH_SCRIPTS_ENABLED": ("Permitir scripts antes/depois da instalação", "Patching", "bool", None, None, True, "Executam código como root/SYSTEM nos equipamentos. Só administradores os definem; fica auditado."),
     "CATALOG_ENABLED": ("Catálogo de terceiros sincronizado dos fabricantes", "Patching", "bool", None, None, True, "Chrome, Edge, Firefox, Node.js, 7-Zip, Notepad++, Git: última versão lida do site do fabricante."),
     "CATALOG_SYNC_HOURS": ("Sincronização do catálogo (h)", "Patching", "int", 1, 168, True, ""),
     "AGENT_BASE_URL": ("URL do servidor de agentes", "Agentes", "str", "url", None, True, "Vazio = automático (nome do certificado + porta). Usado nos scripts de instalação."),

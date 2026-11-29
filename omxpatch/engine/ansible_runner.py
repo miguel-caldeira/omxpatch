@@ -178,6 +178,9 @@ def run_task(task: Task) -> dict:
         return native_net.run(task)
     if native_patch.supports(task):                               # aplicar, validar e atualizar: SSH/WMI nativos; o Ansible só cobre o resto
         return native_patch.run(task)
+    pd = task.payload_data
+    if task.type == "patch" and (pd.get("pre_script") or pd.get("post_script")):
+        return {"status": "failed", "output": "Esta campanha tem scripts antes/depois, que só correm com agente ou por SSH/WMI nativos: este instalador/ativo usa o Ansible, por isso o patch NÃO foi aplicado."}
     if task.type in ansible_engine.TASK_TYPES:                    # atualização completa, CyberArk, rede
         return ansible_engine.run_task(task)
     asset = task.asset

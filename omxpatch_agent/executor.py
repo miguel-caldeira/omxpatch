@@ -12,10 +12,36 @@ from datetime import datetime
 from . import bas, collectors, firewall, health, preflight, staging
 from .client import Client
 from .config import platform_family
-from .patchers import PatchError, apply as apply_patch
+from .patchers import PatchError, apply as apply_patch, rollback as rollback_patch
 from .runner import powershell, run
 
 log = logging.getLogger("omxpatch.agent")
+
+
+def _run_script(script: str) -> tuple[int, str]:
+    if platform_family() == "windows":
+        r = powershell(script, 900)
+    else:
+        r = run(["sh", "-c", script], 900)
+    return r.rc, r.out[-3000:]
+
+
+def _with_scripts(p: dict, install) -> dict:
+    """Pré-script (falhar = não instala) → instalação → pós-script (falhar = aviso). Os scripts vêm da campanha, no pedido assinado pela consola."""
+    pre, post = str(p.get("pre_script") or "").strip(), str(p.get("post_script") or "").strip()
+    log = ""
+    if pre:
+        rc, out = _run_script(pre)
+        if rc != 0:
+            return {"status": "failed", "pre_script_failed": True, "output": f"Pré-script falhou (código {rc}): o patch NÃO foi instalado.\n{out}"}
+        log += "Pré-script ok.\n" + (out + "\n" if out.strip() else "")
+    rep = install()
+    if post and rep.get("status") == "succeeded":
+        rc, out = _run_script(post)
+        rep["post_script_ok"] = rc == 0
+        log += (f"\n⚠ Pós-script falhou (código {rc}); o patch ficou instalado.\n{out}\n" if rc != 0 else "\nPós-script ok.\n" + (out + "\n" if out.strip() else ""))
+    rep["output"] = log + rep.get("output", "")
+    return rep
 
 
 def _patch(client: Client, task: dict) -> dict:
@@ -37,7 +63,7 @@ def _patch(client: Client, task: dict) -> dict:
         return path
 
     try:
-        rep = apply_patch(p, download)
+        rep = _with_scripts(p, lambda: apply_patch(p, download))
     except Exception as exc:  # noqa: BLE001 - qualquer falha é reportada ao servidor
         rep = {"status": "failed", "output": f"{exc.__class__.__name__}: {exc}"}
     finally:
@@ -52,6 +78,14 @@ def _patch(client: Client, task: dict) -> dict:
     rep.update({"duration_s": duration, "crashed": crashed,
                 "ux_score": health.ux_score(duration, rebooted and p.get("reboot_policy") == "force", crashed, rep["status"] != "succeeded")})
     return rep
+
+
+def _rollback(client: Client, task: dict) -> dict:
+    """Reverte um patch (versão anterior do pacote / desinstalar o KB). Nunca lança: a falha é reportada ao servidor."""
+    try:
+        return rollback_patch(task["payload"])
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "failed", "output": f"{exc.__class__.__name__}: {exc}"}
 
 
 def _process_started_before(name: str, since: datetime) -> bool | None:
@@ -299,7 +333,7 @@ def _update_scan(client: Client, task: dict) -> dict:
             "sources": {k: {kk: vv for kk, vv in v.items() if kk in ("ok", "count")} for k, v in res.get("sources", {}).items()}}
 
 
-HANDLERS = {"exec": _exec, "agent_ctl": _agent_ctl, "update_scan": _update_scan, "practice_sim": _practice_sim, "practice_apply": _practice_apply, "practice_rollback": _practice_rollback, "simulate": _simulate, "patch": _patch, "validate": _validate, "bas": _bas, "control": _control, "wake": _wake, "inventory": _inventory,
+HANDLERS = {"exec": _exec, "agent_ctl": _agent_ctl, "update_scan": _update_scan, "practice_sim": _practice_sim, "practice_apply": _practice_apply, "practice_rollback": _practice_rollback, "simulate": _simulate, "patch": _patch, "rollback": _rollback, "validate": _validate, "bas": _bas, "control": _control, "wake": _wake, "inventory": _inventory,
             "rollback": lambda c, t: {"status": "failed", "output": "Reversão automática não suportada neste agente"}}
 
 

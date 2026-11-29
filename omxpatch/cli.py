@@ -500,6 +500,11 @@ def cmd_lab_check(args) -> int:
     import tempfile
 
     from . import labcheck
+    for stream in (sys.stdout, sys.stderr):                             # consolas Windows (cp1252) não imprimem ✔/✘: o relatório é sempre UTF-8
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     tmpdir = tempfile.mkdtemp(prefix="omxpatch-lab-")                   # nada é gravado no servidor: base de dados, chaves e known_hosts ficam aqui e desaparecem no fim
     app = _app(DATA_DIR=tmpdir, DATABASE_URL=f"sqlite:///{tmpdir}/lab.db", SQLALCHEMY_DATABASE_URI=f"sqlite:///{tmpdir}/lab.db", TESTING=False)
 
