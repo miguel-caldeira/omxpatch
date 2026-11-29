@@ -2,6 +2,9 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Os pacotes de cada versão estão em `releases/<versão>/` (com `SHA256SUMS`).
 
+## 1.46.20261129 — Pacotes e instaladores refeitos
+- Pacotes e instaladores nativos (.deb, .rpm, .pkg, .exe) reconstruídos a partir do código que passou o CI completo. Sem alterações funcionais face à 1.45.
+
 ## 1.45.20261128 — Manuais e capturas atualizados
 - Manuais de utilização e de administração atualizados para a 1.45: mapa do menu agrupado, caminhos de menu corrigidos (Patching, Remediação, Painéis, Administração) e capturas novas de SLA e aging, janelas e congelações, avisos e fiabilidade, instalação do agente por SSH/WMI e diagnóstico do OMXVuln.
 - Todas as capturas dos manuais foram refeitas com o menu novo.
