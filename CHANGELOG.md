@@ -2,6 +2,14 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Em `releases/<versão>/` (com `SHA256SUMS`) fica **apenas a versão atual**; as anteriores são removidas a cada nova versão (`packaging/prune_old_versions.sh`) e continuam acessíveis no histórico do git.
 
+## 1.53.20261129 — Catálogo de terceiros dos fabricantes, definições do agente e menu ao estilo Endpoint Central
+- **Catálogo de patches de terceiros sincronizado diretamente dos fabricantes:** Chrome, Edge, Firefox, Node.js (LTS), 7-Zip, Notepad++ e Git for Windows. Última versão lida por HTTPS (a cada 12 h), cruzada com o inventário; instalador descarregado uma só vez para o repositório (SHA-256 do fabricante quando existe, ou registado na 1.ª descarga). Página *Catálogo suportado* com estado por produto, «Sincronizar agora» e ativar/desativar. Falhas de um fabricante ficam visíveis e não param os outros.
+- **Definições do agente** (*Endpoints → Definições do agente*): URL, endereços alternativos, IP e **porta (4444)** editáveis; teste de ligação e certificado a partir do servidor; diagnóstico do «certificado não reconhecido» (nome/IP fora do SAN); rotação segura (preparar → publicar → promover) e importação de certificado próprio; comandos de instalação por PowerShell e SSH.
+- **Instalador dos agentes:** erros explícitos para porta sem resposta, ligação recusada e certificado não reconhecido (impressão digital apresentada vs. esperada).
+- **Menu reorganizado** como no Endpoint Central: Endpoints · Gestão de patches (Patches em falta, Catálogo, Repositório, Testar e aprovar, Implementar, Automatizar, Janelas e anéis) · …
+- **Correção do CI da 1.52:** `import` por usar em `apd.py` (ruff).
+- **Validação:** Chrome e Node.js testados contra os feeds reais; Edge, Firefox e GitHub só contra respostas simuladas. Só Windows no catálogo de terceiros. Manual 19.22–19.24. 20 testes novos.
+
 ## 1.52.20261129 — SSH por omissão em firewalls e políticas de patching automático (modelo Endpoint Central)
 - **Firewalls e equipamentos de rede por SSH (por omissão):** FortiGate, Palo Alto, Check Point, Cisco IOS/NX-OS, Junos e Arista são geridos por SSH com utilizador + palavra-passe/chave; a API só se a credencial for um token. Recolha automática (24 h) de **modelo, série e versão**, **cópia cifrada da configuração** (últimas 20) com contagem de linhas alteradas, e teste de ligação com o comando de consulta do fabricante. Onboarding com seletor de plataforma.
 - **Upgrade de firmware guardado:** `net_upgrade` com plano (simulação), cópia de segurança obrigatória, passos validados (PAN-OS embutido; restantes definidos pelo administrador), paragem no primeiro erro, reinício e verificação da versão. Desativado por omissão (`NETUPGRADE_ENABLED`) e com confirmação «ATUALIZAR».

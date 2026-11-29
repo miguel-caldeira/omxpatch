@@ -187,6 +187,14 @@ class Worker:
         except Exception as exc:  # noqa: BLE001
             log.warning("Políticas automáticas %s: %s", tenant.slug, exc)
             db.session.rollback()
+        if cfg["CATALOG_ENABLED"] and not cfg.get("TESTING") and due(f"job:catalog:{tenant.id}", 30.0, now):          # catálogo de terceiros (feeds dos fabricantes)
+            try:
+                from .engine import catalog
+                summary["catalog"] = catalog.sync_tenant(tenant, hours=float(cfg["CATALOG_SYNC_HOURS"]), now=now).get("outdated", 0)
+                db.session.commit()
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Catálogo %s: %s", tenant.slug, exc)
+                db.session.rollback()
         summary["ansible"] += self._run_ansible_tasks(tenant)
         for c in Campaign.query.filter(Campaign.tenant_id == tenant.id, Campaign.status.in_(("scheduled", "running"))):
             deploy.advance(c, tenant, now)

@@ -73,6 +73,12 @@ CATALOG: dict[str, tuple] = {
     "TASK_RETENTION_DAYS": ("Retenção de tarefas concluídas (dias)", "Dados", "int", 0, 3650, False, "0 = guardar sempre."),
     "RATE_ENROLL_PER_MIN": ("Registos por IP/minuto", "Segurança", "int", 0, 100000, True, "Proteção contra adivinhação de tokens e inundação; 0 = sem limite."),
     "RATE_AGENT_PER_MIN": ("Pedidos por agente/minuto", "Segurança", "int", 0, 100000, True, "0 = sem limite."),
+    "CATALOG_ENABLED": ("Catálogo de terceiros sincronizado dos fabricantes", "Patching", "bool", None, None, True, "Chrome, Edge, Firefox, Node.js, 7-Zip, Notepad++, Git: última versão lida do site do fabricante."),
+    "CATALOG_SYNC_HOURS": ("Sincronização do catálogo (h)", "Patching", "int", 1, 168, True, ""),
+    "AGENT_BASE_URL": ("URL do servidor de agentes", "Agentes", "str", "url", None, True, "Vazio = automático (nome do certificado + porta). Usado nos scripts de instalação."),
+    "AGENT_SERVER_URLS": ("Endereços alternativos publicados aos agentes", "Agentes", "str", "urls", None, True, "URL https separados por vírgula; os agentes adotam-nos sozinhos (só com a impressão digital fixada)."),
+    "AGENT_SERVER_IP": ("IP do servidor de agentes", "Agentes", "str", "ips", None, True, "Entra no certificado (SAN) e no ficheiro hosts dos agentes."),
+    "AGENT_PORT": ("Porta de escuta dos agentes", "Agentes", "int", 1, 65535, False, "Exige reinício; os scripts novos e o certificado passam a usar esta porta."),
     "AGENT_AUTO_UPDATE": ("Atualização automática dos agentes", "Agentes", "bool", None, None, True, "Só com pacote assinado e autoteste."),
     "MAX_UPLOAD_MB": ("Tamanho máximo de carregamento (MB)", "Desempenho", "int", 1, 4096, False, "Pacotes do repositório de patches."),
 }
@@ -92,6 +98,25 @@ def current(app) -> list[dict]:
     return rows
 
 
+def _check_str(rule: str, v: str) -> str:
+    """Valida um texto de configuração (vazio = automático). Devolve a mensagem de erro, ou vazio."""
+    import ipaddress
+    import re
+    if not v:
+        return ""
+    if rule == "url":
+        return "" if re.fullmatch(r"https?://([A-Za-z0-9.\-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?", v) else "use https://nome-ou-ip[:porta], sem caminho"
+    if rule == "urls":
+        return "" if all(re.fullmatch(r"https://([A-Za-z0-9.\-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?", u.strip()) for u in v.split(",") if u.strip()) else "use URL https separados por vírgula"
+    if rule == "ips":
+        try:
+            for ip in v.split(","):
+                ip.strip() and ipaddress.ip_address(ip.strip().strip("[]"))
+        except ValueError:
+            return "IP inválido"
+    return ""
+
+
 def validate(raw: dict) -> tuple[dict, list[str]]:
     clean, errors = {}, []
     for key, value in raw.items():
@@ -104,6 +129,12 @@ def validate(raw: dict) -> tuple[dict, list[str]]:
                 errors.append(f"{label}: valor entre {lo} e {hi}")
                 continue
             clean[key] = int(v)
+        elif typ == "str":
+            err = _check_str(lo, v)
+            if err:
+                errors.append(f"{label}: {err}")
+                continue
+            clean[key] = v
         elif typ == "bool":
             clean[key] = v.lower() in ("1", "true", "on", "yes", "sim")
         elif typ == "choice":

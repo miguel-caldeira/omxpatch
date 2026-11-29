@@ -8,6 +8,7 @@
 <div><label for="val_{{ r.key }}">{{ r.label }} <span class="small muted">{{ '(aplica de imediato)' if r.hot else '(exige reinício)' }}{{ ' · alterado' if r.overridden }}</span></label>
 {% if r.type == 'choice' %}<select id="val_{{ r.key }}" name="val_{{ r.key }}">{% for c in r.choices %}<option value="{{ c }}" {{ 'selected' if r.value|string == c }}>{{ c }}</option>{% endfor %}</select>
 {% elif r.type == 'bool' %}<select id="val_{{ r.key }}" name="val_{{ r.key }}"><option value="true" {{ 'selected' if r.value }}>sim</option><option value="false" {{ 'selected' if not r.value }}>não</option></select>
+{% elif r.type == 'str' %}<input type="text" id="val_{{ r.key }}" name="val_{{ r.key }}" value="{{ r.value or '' }}" maxlength="300">
 {% else %}<input type="number" id="val_{{ r.key }}" name="val_{{ r.key }}" value="{{ r.value }}" min="{{ r.min }}" max="{{ r.max }}">{% endif %}
 {% if r.help %}<span class="small muted">{{ r.help }}</span>{% endif %}</div>{% endfor %}</div>
 {% if preview is not none %}<div class="okbox"><strong>Pré-visualização</strong>{% if preview %}<table class="table"><tr><th>Parâmetro</th><th>Atual</th><th>Novo</th><th>Aplicação</th></tr>{% for c in preview %}<tr><td>{{ c.label }}</td><td>{{ c.old }}</td><td><strong>{{ c.new }}</strong></td><td>{{ 'de imediato' if c.hot else 'após reiniciar' }}</td></tr>{% endfor %}</table>{% else %}<p>Sem diferenças.</p>{% endif %}</div>{% endif %}

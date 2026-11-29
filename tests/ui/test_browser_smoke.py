@@ -71,12 +71,12 @@ def test_pages_show_their_content_without_js_errors(page):
 
 def test_grouped_menu_opens_on_hover_and_links_work(page):
     page.goto(page.base + "/")
-    group = page.locator("nav.main .dd", has_text="Patching").first
+    group = page.locator("nav.main .dd", has_text="Gestão de patches").first
     menu = group.locator(".menu")
     assert not menu.is_visible()
     group.hover()
-    assert menu.is_visible() and "Anéis e janelas" in menu.inner_text()
-    menu.get_by_text("Anéis e janelas").click()
+    assert menu.is_visible() and "Janelas e anéis" in menu.inner_text()
+    menu.get_by_text("Janelas e anéis").click()
     page.wait_for_load_state("networkidle")
     assert "/rings" in page.url
     assert page.locator("nav.main > a").first.inner_text().strip() == "Centro de comando"

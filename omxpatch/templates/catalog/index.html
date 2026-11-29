@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}{% block title %}Catálogo de patches{% endblock %}
+{% block content %}<h1>Catálogo de patches suportados</h1>
+<p class="muted small">Aplicações de terceiros lidas <strong>diretamente do site do fabricante</strong> (HTTPS) a cada {{ hours }} h. O catálogo é cruzado com o inventário: os ativos com versão inferior ficam em <em>Atualizações</em> com o instalador do fabricante, que é descarregado uma vez para o repositório e distribuído pelas campanhas e políticas automáticas.{% if not enabled %} <b>Sincronização desligada</b> (Sistema → Configuração).{% endif %}</p>
+{% if current_user.can_write %}<form method="post" action="{{ url_for('catalog.sync') }}" class="inline">{{ csrf() }}<button class="btn">Sincronizar agora</button></form>{% endif %}
+<div class="panel"><h2>Produtos ({{ products|length }})</h2><table><tr><th>Produto</th><th>Fabricante</th><th>Última versão</th><th>Lançada</th><th>Ativos desatualizados</th><th>Sincronização</th><th></th></tr>
+{% for p in products %}<tr><td>{{ p.name }}<div class="muted small">{{ p.os_family }} · {{ p.installer }}{{ ' · SHA-256 publicado' if p.sha256 }}</div></td><td>{{ p.vendor }}</td><td>{{ p.latest_version or '—' }}</td><td class="small">{{ p.released_at.strftime('%Y-%m-%d') if p.released_at else '—' }}</td>
+<td>{% if affected.get(p.key) %}<a href="{{ url_for('updates.updates_list') }}">{{ affected[p.key] }}</a>{% else %}0{% endif %}</td>
+<td class="small">{% if p.last_error %}<span class="badge bad">erro</span> {{ p.last_error }}{% elif p.last_ok_at %}ok · {{ p.last_ok_at.strftime('%Y-%m-%d %H:%M') }}{% else %}ainda não sincronizado{% endif %}</td>
+<td>{% if current_user.has_role('admin') %}<form method="post" action="{{ url_for('catalog.toggle', pid=p.id) }}" class="inline">{{ csrf() }}<button class="btn sm sec">{{ 'Desativar' if p.enabled else 'Ativar' }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">Ainda não sincronizado: clique em «Sincronizar agora».</td></tr>{% endfor %}</table></div>{% endblock %}

@@ -75,4 +75,4 @@ def test_superadmin_pages_and_role_filtering(app, tenant, client):
     client.post("/logout")
     client.login("user@alpha.example")
     html = client.get("/").data.decode()
-    assert "Administração" not in html and "Patching" in html
+    assert "Administração" not in html and "Gestão de patches" in html

@@ -20,15 +20,17 @@
     <a href="{{ url_for('main.dashboard') }}" class="{{ 'active' if ep == 'main.dashboard' }}">Centro de comando</a>
     {{ dd('Painéis', [(url_for('main.executive_page'), 'Executivo', true, ep == 'main.executive_page'), (url_for('main.sla_page'), 'SLA e aging', true, ep.startswith('main.sla')),
                       (url_for('secops.compliance_page'), 'Conformidade', true, 'compliance' in ep)]) }}
-    {{ dd('Ativos', [(url_for('flow.flow_page'), 'Fluxo', true, ep.startswith('flow.')), (url_for('main.assets'), 'Ativos', true, 'asset' in ep), (url_for('admin.agents'), 'Agentes', true, ep.startswith('admin.agent')),
-                     (url_for('baseline.baseline_page'), 'Linha de base', true, ep.startswith('baseline.'))]) }}
+    {{ dd('Endpoints', [(url_for('flow.flow_page'), 'Fluxo e onboarding', true, ep.startswith('flow.')), (url_for('main.assets'), 'Inventário de ativos', true, 'asset' in ep),
+                        (url_for('admin.agents'), 'Agentes', true, ep.startswith('admin.agent') and ep != 'agentcfg.page'), (url_for('agentcfg.page'), 'Definições do agente', adm, ep.startswith('agentcfg.')),
+                        (url_for('baseline.baseline_page'), 'Linha de base', true, ep.startswith('baseline.'))]) }}
     {{ dd('Exposição', [(url_for('main.exposures'), 'Exposição e risco', true, 'exposure' in ep), (url_for('main.intel_page'), 'Inteligência', true, 'intel' in ep),
                         (url_for('main.signals_page'), 'Sinais', true, 'signal' in ep), (url_for('secops.advisor_page'), 'IA', true, 'advisor' in ep)]) }}
-    {{ dd('Patching', [(url_for('patching.patches_list'), 'Patches', true, ep.startswith('patching.patch') or ep == 'patching.advisories'), (url_for('updates.updates_list'), 'Atualizações', true, ep.startswith('updates.')),
-                       (url_for('patching.update_sources'), 'Origens e simulações', true, ep == 'patching.update_sources' or 'preflight' in ep),
-                       (url_for('apd.policies'), 'Políticas automáticas', true, ep.startswith('apd.')),
-                       (url_for('patching.campaigns'), 'Campanhas', true, 'campaign' in ep or 'task' in ep),
-                       (url_for('patching.rings_page'), 'Anéis e janelas', true, ep in ('patching.rings_page', 'patching.windows', 'patching.blackout_create')),
+    {{ dd('Gestão de patches', [(url_for('updates.updates_list'), 'Patches em falta', true, ep.startswith('updates.')), (url_for('catalog.index'), 'Catálogo suportado', true, ep.startswith('catalog.')),
+                       (url_for('patching.patches_list'), 'Repositório de patches', true, ep.startswith('patching.patch') or ep == 'patching.advisories'),
+                       (url_for('patching.update_sources'), 'Testar e aprovar', true, ep == 'patching.update_sources' or 'preflight' in ep),
+                       (url_for('patching.campaigns'), 'Implementar (campanhas)', true, 'campaign' in ep or 'task' in ep),
+                       (url_for('apd.policies'), 'Automatizar (políticas)', true, ep.startswith('apd.')),
+                       (url_for('patching.rings_page'), 'Janelas e anéis', true, ep in ('patching.rings_page', 'patching.windows', 'patching.blackout_create')),
                        (url_for('plans.plans_list'), 'Operações e boas práticas', true, ep.startswith('plans.'))]) }}
     {{ dd('Remediação', [(url_for('secops.controls_list'), 'Controlos', true, 'control' in ep), (url_for('ansible_ops.index'), 'Motor Ansible', true, ep.startswith('ansible_ops.')),
                          (url_for('secops.autonomous_page'), 'Autónomo', true, 'autonomous' in ep)]) }}

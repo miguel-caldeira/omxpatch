@@ -27,9 +27,17 @@ if u.scheme == "https":
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
     conn = http.client.HTTPSConnection(host, port, timeout=120, context=ctx)
-    conn.connect()
-    if pin and hashlib.sha256(conn.sock.getpeercert(True)).hexdigest() != pin:
-        sys.exit("ERRO: o certificado do servidor não corresponde à impressão digital esperada")
+    try:
+        conn.connect()
+    except socket.timeout:
+        sys.exit("ERRO: sem resposta de %s:%s (tempo excedido) — abra a porta TCP %s na firewall entre este equipamento e o servidor OMXPatch" % (host, port, port))
+    except ConnectionRefusedError:
+        sys.exit("ERRO: ligação recusada por %s:%s — o serviço de agentes não está a escutar nessa porta" % (host, port))
+    except (OSError, ssl.SSLError) as exc:
+        sys.exit("ERRO: não foi possível ligar a %s:%s (%s)" % (host, port, exc))
+    got = hashlib.sha256(conn.sock.getpeercert(True)).hexdigest()
+    if pin and got != pin:
+        sys.exit("ERRO: o certificado do servidor NÃO RECONHECIDO — não corresponde à impressão digital esperada. Apresentado: %s | esperado: %s. Se o certificado foi renovado, gere um script novo em Agentes → Definições do agente." % (got, pin))
 else:
     conn = http.client.HTTPConnection(host, port, timeout=120)
 conn.request("GET", "/agent/v1/bundle", headers={"X-Enrollment-Token": token})

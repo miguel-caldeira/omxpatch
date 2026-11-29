@@ -96,11 +96,11 @@ def test_menu_is_grouped_and_role_aware(app, alpha_admin, alpha_user):
     nav = re.search(r'<nav class="main">(.*?)</nav>', page, re.S).group(1)
     tops = re.findall(r'<div class="dd"><a [^>]*>([^<]+)</a>|<nav|<a href="[^"]*" class="[^"]*">([^<]+)</a>(?=\s*<div class="dd">|\s*\n\s*\{)', nav)
     labels = re.findall(r'<div class="dd"><a [^>]*>([^<]+)</a>', nav)
-    assert labels == ["Painéis", "Ativos", "Exposição", "Patching", "Remediação", "Validação", "Administração"]
+    assert labels == ["Painéis", "Endpoints", "Exposição", "Gestão de patches", "Remediação", "Validação", "Administração"]
     assert len(re.findall(r'<nav class="main">\s*<a ', page)) == 1 and "Centro de comando" in nav
     for item in ("Executivo", "SLA e aging", "Conformidade", "Agentes", "Motor Ansible", "Integrações", "Utilizadores", "Organização"):
         assert f">{item}</a>" in nav
     assert ">Sistema</a>" not in nav and ">Tenants</a>" not in nav                       # só superadmin
     u = re.search(r'<nav class="main">(.*?)</nav>', alpha_user.get("/").data.decode(), re.S).group(1)
-    assert "Administração" not in u and "Integrações" not in u and "Patching" in u         # utilizador sem papel de administração
+    assert "Administração" not in u and "Integrações" not in u and "Gestão de patches" in u         # utilizador sem papel de administração
     assert nav.count('class="dd"') == 7 and tops is not None

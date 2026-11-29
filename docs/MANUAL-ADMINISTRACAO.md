@@ -604,3 +604,35 @@ Menu **Patching → Políticas automáticas**. A cadeia equivale à do ManageEng
 Em cada ciclo do worker, cada política ativa aprova os patches que cumprem os filtros e **não** têm alerta grave da Patch Intelligence, descarrega o instalador e cria **uma campanha por patch** (idempotente). A página de detalhe mostra, para cada patch do catálogo, porque entra ou não na política.
 
 **Ainda não existe** (comparado com o Endpoint Central): servidores de distribuição e P2P para otimizar largura de banda (só há limite de kbps por campanha), sincronização de catálogo directamente dos fabricantes de aplicações de terceiros e WinRM nativo.
+
+
+## 19.22 Catálogo de patches de terceiros (sincronizado dos fabricantes)
+
+Menu **Gestão de patches → Catálogo suportado**. O servidor lê, por HTTPS e a cada `CATALOG_SYNC_HOURS` (12 h), a última versão publicada **pelo próprio fabricante**:
+
+| Produto | Origem | Instalador |
+|---|---|---|
+| Google Chrome | API *Version History* da Google | MSI empresarial (`/qn /norestart`) |
+| Microsoft Edge | `edgeupdates.microsoft.com` (traz SHA-256) | MSI |
+| Mozilla Firefox | `product-details.mozilla.org` | MSI |
+| Node.js (LTS) | `nodejs.org/dist` (SHA-256 do `SHASUMS256.txt`) | MSI |
+| 7-Zip, Notepad++, Git for Windows | GitHub *Releases* (SHA-256 quando publicado) | EXE silencioso |
+
+O catálogo é cruzado com o inventário (`AssetSoftware`): cada ativo Windows com versão inferior ganha uma atualização de origem «catalog» em *Patches em falta*, com o instalador do fabricante descarregado **uma só vez** para o repositório (central) e distribuído por campanhas ou **políticas automáticas** (19.21). Quando o agente passa a reportar a versão nova, a atualização fecha-se sozinha.
+
+**Segurança:** os URL dos feeds são constantes do código (não vêm de dados externos) e passam pela validação anti-SSRF; só se aceita HTTPS; versões com caracteres estranhos são rejeitadas. Sem SHA-256 publicado (ex.: Chrome) o instalador só é aceite porque vem do domínio do fabricante por HTTPS — o hash é registado na primeira descarga e exigido depois. Falhas de um fabricante ficam visíveis no produto e não interrompem os outros.
+
+> **Validado:** Chrome e Node.js foram lidos a sério (feeds reais). Edge, Firefox e GitHub só foram testados contra respostas simuladas no formato documentado (o ambiente de testes não os alcança): use «Sincronizar agora» e confira a coluna «Sincronização». Só Windows nesta versão; em Linux/macOS o gestor de pacotes do SO continua a ser a origem.
+
+## 19.23 Definições do agente: servidor, porta e certificado
+
+Menu **Endpoints → Definições do agente**. Tudo o que os agentes usam para falar com o OMXPatch fica num só sítio e pode ser alterado:
+
+- **Servidor e porta** — URL do servidor de agentes, endereços alternativos (que os agentes adotam sozinhos), IP do servidor (entra no certificado e no ficheiro hosts dos agentes) e **porta TCP 4444** (`AGENT_PORT`; a alteração exige reiniciar o serviço). Os valores são gravados com cópia de segurança (Sistema → Configuração).
+- **Testar a partir do servidor** — liga ao URL, apresenta o certificado recebido e compara-o com as impressões digitais publicadas aos agentes.
+- **Certificado não reconhecido** — os agentes confiam por **impressão digital SHA-256 fixada** (não por AC). A página diz a causa provável (nome/IP do URL que **não consta no certificado**) e o instalador mostra a impressão apresentada vs. esperada. Resolução em dois passos: **preparar certificado novo** (ou **importar** o seu PEM + chave) → os agentes recebem a nova impressão digital no contacto seguinte → **promover** (exige a confirmação «OK» e reiniciar o serviço).
+- **Instalação** — scripts gerados em *Agentes*, executados por **PowerShell** (`powershell -File …` / `Invoke-Command -ComputerName … -FilePath …`) ou por **SSH** (`ssh root@posto 'sh -s' < script.sh`); o posto liga-se à porta 4444 do servidor. A página mostra também os comandos de teste da porta (`Test-NetConnection`, `nc -zv`). Se a porta estiver fechada ou recusada, o instalador diz qual e porquê.
+
+## 19.24 Menu (modelo Endpoint Central)
+
+**Endpoints** (Fluxo e onboarding, Inventário de ativos, Agentes, Definições do agente, Linha de base) · **Gestão de patches** (Patches em falta, Catálogo suportado, Repositório, Testar e aprovar, Implementar, Automatizar, Janelas e anéis, Operações) · Exposição · Remediação · Validação · Administração.

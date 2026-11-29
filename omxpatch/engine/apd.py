@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from ..extensions import db
 from ..models import Campaign, Patch, PatchPolicy, Tenant, utcnow
 from . import deploy, patches, updates
 

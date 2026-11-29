@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}{% block title %}Definições do agente{% endblock %}
+{% block content %}<h1>Definições do agente — ligação ao servidor</h1>
+<p class="muted small">Tudo o que os agentes usam para falar com o OMXPatch: endereço, <strong>porta TCP {{ v.port }}</strong> e certificado. Os agentes confiam no servidor pela <strong>impressão digital do certificado</strong> (não precisam de AC): um certificado novo é «reconhecido» depois de a sua impressão digital ser publicada.</p>
+<div class="panel"><h2>Servidor e porta</h2>
+<form method="post" action="{{ url_for('agentcfg.save') }}" class="row">{{ csrf() }}
+{% for k in keys %}{% set r = rows[k] %}<div><label for="val_{{ k }}">{{ r.label }}</label><input id="val_{{ k }}" name="val_{{ k }}" value="{{ r.value if r.value is not none else '' }}" {% if r.type == 'int' %}type="number" min="{{ r.min }}" max="{{ r.max }}"{% else %}type="text"{% endif %}><div class="muted small">{{ r.help }}{{ ' (reinício)' if not r.hot }}</div></div>{% endfor %}
+<div><label>&nbsp;</label><button class="btn">Gravar</button></div></form>
+<form method="post" action="{{ url_for('agentcfg.test') }}" class="row">{{ csrf() }}<div><label for="url">Testar a partir do servidor</label><input id="url" name="url" value="{{ v.urls[0] if v.urls else '' }}"></div><div><label>&nbsp;</label><button class="btn sec">Testar ligação e certificado</button></div></form>
+{% if probe %}<table><tr><th>Passo</th><th>Resultado</th></tr>{% for s in probe.steps %}<tr><td>{{ s.name }}</td><td class="small">{{ '✔' if s.ok else '✘' }} {{ s.detail }}</td></tr>{% endfor %}</table>{% endif %}</div>
+<div class="panel"><h2>Certificado dos agentes</h2>
+{% if not v.tls %}<p class="small">TLS desativado: os agentes ligam em HTTP (não recomendado).</p>{% elif v.cert %}
+<dl class="kv"><dt>Estado</dt><dd>{{ 'gerido pelo OMXPatch' if v.managed else 'ficheiro externo (TLS_CERT)' }} · válido até {{ v.cert.not_after.strftime('%Y-%m-%d') }} ({{ v.cert.days_left }} dias)</dd>
+<dt>SHA-256</dt><dd><code class="small">{{ v.cert.sha256 }}</code></dd><dt>Thumbprint (SHA-1)</dt><dd><code class="small">{{ v.cert.sha1 }}</code></dd>
+<dt>Nomes / IPs</dt><dd class="small">{{ (v.cert.dns + v.cert.ips)|join(', ') }}</dd>
+{% if v.next %}<dt>Seguinte (já publicado)</dt><dd><code class="small">{{ v.next.sha256 }}</code> · {{ v.next.days_left }} dias</dd>{% endif %}</dl>
+{% if v.problems %}<div class="flash flash-danger"><b>Certificado não reconhecido — causa provável:</b> {{ v.problems|join('; ') }}. Altere o URL ou prepare um certificado novo (inclui os nomes/IPs configurados acima).</div>{% endif %}
+<form method="post" action="{{ url_for('agentcfg.cert') }}" class="inline">{{ csrf() }}<button class="btn sm" name="action" value="prepare">Preparar certificado novo (rotação segura)</button></form>
+<form method="post" action="{{ url_for('agentcfg.cert') }}" class="row" enctype="multipart/form-data">{{ csrf() }}<div><label for="cert">Importar certificado próprio (PEM)</label><input type="file" id="cert" name="cert"></div><div><label for="key">Chave privada (PEM, sem palavra-passe)</label><input type="file" id="key" name="key"></div><div><label>&nbsp;</label><button class="btn sm sec" name="action" value="import">Importar</button></div></form>
+{% if v.next %}<form method="post" action="{{ url_for('agentcfg.cert') }}" class="inline">{{ csrf() }}<label class="chk"><input type="checkbox" name="confirm_ok" value="1"> OK — os agentes já receberam a impressão digital nova</label> <button class="btn sm danger" name="action" value="promote">Promover o certificado seguinte</button></form>{% endif %}{% endif %}</div>
+<div class="panel"><h2>Instalar agentes (script do equipamento → TCP {{ cmds.port }} do servidor)</h2>
+<p class="small muted">O script (Agentes → «Gerar e descarregar script») liga-se ao servidor <code>{{ cmds.host }}:{{ cmds.port }}</code> por TLS com a impressão digital fixada, descarrega o agente, regista-se e instala o serviço. Confirme primeiro que o posto alcança a porta.</p>
+<dl class="kv"><dt>PowerShell — local</dt><dd><code>{{ cmds.ps_local }}</code></dd><dt>PowerShell — remoto</dt><dd><code>{{ cmds.ps_remote }}</code></dd><dt>PowerShell — testar porta</dt><dd><code>{{ cmds.ps_test }}</code></dd>
+<dt>SSH — instalar</dt><dd><code>{{ cmds.ssh_remote }}</code></dd><dt>SSH — testar porta</dt><dd><code>{{ cmds.ssh_test }}</code></dd></dl>
+<p class="small"><a href="{{ url_for('admin.agents') }}">Gerar o script e tokens →</a> · Na ficha de um ativo sem agente, «Instalar agente» faz isto por SSH/WMI a partir do servidor.</p></div>{% endblock %}

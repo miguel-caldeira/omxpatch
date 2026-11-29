@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.52.20261129
+# Referência técnica — OMXPatch 1.53.20261129
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
@@ -38,6 +38,8 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `UPDATES_AUTO_DOWNLOAD` | `[server] updates_auto_download` | sim |
 | `UPDATES_DOWNLOAD_PER_TICK` | `[server] updates_download_per_tick` | `3` |
 | `UPDATES_MAX_DOWNLOAD_MB` | `[server] updates_max_download_mb` | `1024` |
+| `CATALOG_ENABLED` | `[server] catalog_enabled` | sim |
+| `CATALOG_SYNC_HOURS` | `[server] catalog_sync_hours` | `12` |
 | `UPDATES_ALLOW_UNHASHED` | `[server] updates_allow_unhashed` | não |
 | `UPDATES_ALLOW_HTTP_WITH_HASH` | `[server] updates_allow_http_with_hash` | sim |
 | `BACKUP_ENABLED` | `[server] backup_enabled` | sim |
@@ -311,6 +313,10 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | admin | `/agents/<int:agent_id>/exec` | POST | admin |
 | admin | `/agents/<int:agent_id>/logs.csv` | GET | admin/auditor |
 | admin | `/agents/purge-revoked` | POST | admin |
+| agentcfg | `/agents/settings` | GET | admin |
+| agentcfg | `/agents/settings/save` | POST | admin |
+| agentcfg | `/agents/settings/test` | POST | admin |
+| agentcfg | `/agents/settings/cert` | POST | admin |
 | ansible_ops | `/ansible` | GET | qualquer utilizador autenticado |
 | ansible_ops | `/ansible/run` | POST | admin/user |
 | ansible_ops | `/ansible/test/<int:asset_id>` | POST | admin/user |
@@ -345,6 +351,9 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | branding | `/branding/theme.css` | GET | qualquer utilizador autenticado |
 | branding | `/branding/logo/<int:tenant_id>` | GET | qualquer utilizador autenticado |
 | branding | `/branding/settings` | POST | qualquer utilizador autenticado |
+| catalog | `/catalog` | GET | qualquer utilizador autenticado |
+| catalog | `/catalog/sync` | POST | admin/user |
+| catalog | `/catalog/<int:pid>/toggle` | POST | admin |
 | flow | `/flow` | GET | qualquer utilizador autenticado |
 | flow | `/onboarding` | GET,POST | admin |
 | main | `/` | GET | qualquer utilizador autenticado |

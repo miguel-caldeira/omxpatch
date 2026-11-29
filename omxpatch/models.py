@@ -1235,3 +1235,25 @@ class PatchPolicy(TimestampMixin, db.Model):
     @property
     def tag_list(self) -> list[str]:
         return [s.strip() for s in (self.tags or "").split(",") if s.strip()]
+
+
+class CatalogProduct(TimestampMixin, db.Model):
+    """Produto de terceiros do catálogo de patches, sincronizado **diretamente do fabricante** (como o catálogo do Endpoint Central)."""
+    __tablename__ = "catalog_products"
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(40), unique=True, nullable=False)
+    vendor = db.Column(db.String(120), default="")
+    name = db.Column(db.String(200), default="")
+    os_family = db.Column(db.String(16), default="windows")
+    enabled = db.Column(db.Boolean, default=True, nullable=False)
+    latest_version = db.Column(db.String(60), default="")
+    released_at = db.Column(db.DateTime, nullable=True)
+    download_url = db.Column(db.String(1000), default="")
+    sha256 = db.Column(db.String(64), default="")
+    installer = db.Column(db.String(16), default="msi")
+    silent_args = db.Column(db.String(300), default="")
+    severity = db.Column(db.String(12), default="medium")
+    source_url = db.Column(db.String(500), default="")
+    last_sync_at = db.Column(db.DateTime, nullable=True)
+    last_ok_at = db.Column(db.DateTime, nullable=True)
+    last_error = db.Column(db.String(400), default="")

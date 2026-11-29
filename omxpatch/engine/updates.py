@@ -222,8 +222,10 @@ def _eligible(patch: Patch) -> str:
     """Motivo pelo qual NÃO se descarrega (vazio = pode)."""
     if not patch.download_url:
         return "Sem URL de transferência na origem: a atualização usa o gestor/serviço do próprio equipamento"
-    if not patch.sha256 and not _cfg("UPDATES_ALLOW_UNHASHED", False):
+    if not patch.sha256 and patch.source != "catalog" and not _cfg("UPDATES_ALLOW_UNHASHED", False):   # catálogo do fabricante (HTTPS): hash registado na 1.ª descarga
         return "Origem sem SHA-256 verificável: a atualização usa o gestor de pacotes do equipamento (que valida a assinatura)"
+    if patch.source == "catalog" and not patch.download_url.lower().startswith("https://"):
+        return "Catálogo de fabricante só é descarregado por HTTPS"
     if patch.download_url.lower().startswith("http://") and not (patch.sha256 and _cfg("UPDATES_ALLOW_HTTP_WITH_HASH", True)):
         return "URL sem TLS e sem SHA-256: recusado"
     return ""
