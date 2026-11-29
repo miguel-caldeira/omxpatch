@@ -256,3 +256,30 @@ def test_asset_page_button_creates_native_update_scan(app, tenant, alpha_admin):
     with app.app_context():
         t = Task.query.filter_by(asset_id=aid, type="update_scan").one()
         assert t.mode == "ansible" and t.status == "queued"
+
+
+def test_connection_address_is_never_replaced_by_the_discovered_external_fqdn(app, tenant):
+    """Defeito: depois do inventário o servidor passava a ligar-se ao FQDN externo declarado pelo equipamento, em vez do IP interno."""
+    from omxpatch.engine import ansible_engine as eng, inventory
+    with app.app_context():
+        a = _asset(tenant, "addr1", os_family="linux", ip="10.69.131.240")
+        assert eng.build_inventory([a])["all"]["hosts"][f"asset{a.id}"]["ansible_host"] == "10.69.131.240"
+        inventory.ingest_inventory(tenant, a, {"status": "succeeded", "os_name": "CentOS 7", "fqdn": "passmanager.oramix.site", "ip": "10.69.131.240", "software": []})
+        db.session.commit()
+        b = db.session.get(Asset, a.id)
+        assert b.fqdn == "passmanager.oramix.site" and b.address == "10.69.131.240"                            # o FQDN fica como informação, não como destino
+        assert eng.build_inventory([b])["all"]["hosts"][f"asset{b.id}"]["ansible_host"] == "10.69.131.240"
+        b.connect_address = "srv-interno.lan"                                                                    # o administrador pode fixar o destino
+        assert eng.build_inventory([b])["all"]["hosts"][f"asset{b.id}"]["ansible_host"] == "srv-interno.lan"
+        inventory.ingest_inventory(tenant, b, {"status": "succeeded", "fqdn": "outro.externo.site", "ip": "192.0.2.9", "software": []})
+        assert db.session.get(Asset, a.id).address == "srv-interno.lan"                                         # a descoberta não o reescreve
+        only_name = Asset(tenant_id=tenant.id, uid="n", name="so-nome", connection="ansible", managed=True)
+        assert only_name.address == "so-nome"
+
+
+def test_onboarding_records_the_address_typed_by_the_user(app, tenant, alpha_admin):
+    alpha_admin.post("/onboarding", data={"host": "10.69.131.77", "os_family": "linux", "mode": "agentless", "username": "x", "password": "y", "port": "1"})
+    with app.app_context():
+        a = Asset.query.filter_by(uid="10.69.131.77").one()
+        assert a.connect_address == "10.69.131.77" and a.address == "10.69.131.77"
+    assert "Endereço de ligação" in alpha_admin.get(f"/assets/{a.id}/edit").data.decode()

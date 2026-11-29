@@ -200,7 +200,7 @@ def _asset_form() -> dict:
                                                "primary_user", "owner", "department", "criticality", "internet_exposed",
                                                "country", "city", "tags", "open_ports", "connection", "ansible_user",
                                                "maintenance_group", "cmdb_ref", "business_value", "ring", "ansible_port",
-                                               "latitude", "longitude", "platform", "cyberark_role", "credential_id", "ansible_transport")}
+                                               "latitude", "longitude", "platform", "cyberark_role", "credential_id", "ansible_transport", "connect_address")}
     data["managed"] = bool(f.get("managed")) or data.get("connection") == "ansible"
     if data.get("credential_id") and not str(data["credential_id"]).isdigit():
         data.pop("credential_id")

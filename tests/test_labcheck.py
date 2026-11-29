@@ -98,3 +98,22 @@ def test_omxvuln_check_uses_the_diagnostic(app, monkeypatch):
     rep = labcheck.Report("t")
     labcheck.check_omxvuln(rep, "https://omxvuln.lab", "TK")
     assert not rep.ok() and "Token recusado" in rep.markdown() and "https://omxvuln.lab" in rep.markdown()
+
+
+def test_closed_ports_are_all_reported_with_the_firewall_hint_and_nothing_else_is_skipped_silently(app, monkeypatch):
+    monkeypatch.setattr(labcheck, "_tcp", lambda h, p: (True, "aberta") if p == 135 else (False, "timed out"))
+    rep = labcheck.Report("t")
+    labcheck.check_host(rep, "wmi", "10.0.0.5", "adm", "pw")
+    st = _states(rep)
+    assert st["Porta 135 — RPC/DCOM"] == "ok" and st["Porta 445 — SMB"] == "fail" and st["Restantes verificações"] == "warn"
+    md = rep.markdown()
+    assert "FPS-SMB-In-TCP" in md and "WMI-RPCSS-In-TCP" in md and "Abra as portas 445" in md
+
+
+def test_cli_lab_check_leaves_no_files_behind(app, tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(cli, "_app", lambda *a, **k: seen.update(k) or app)
+    assert cli.main(["lab-check", "--linux", "u:p@127.0.0.1:1"]) == 1
+    assert seen["DATA_DIR"].startswith("/tmp/omxpatch-lab-") or "omxpatch-lab-" in seen["DATA_DIR"]
+    import os
+    assert not os.path.exists(seen["DATA_DIR"])                      # a pasta temporária foi apagada

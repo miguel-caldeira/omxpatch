@@ -497,8 +497,11 @@ def cmd_lab_check(args) -> int:
     import json as _json
     from pathlib import Path
 
+    import tempfile
+
     from . import labcheck
-    app = _app()
+    tmp = tempfile.TemporaryDirectory(prefix="omxpatch-lab-")           # nada é gravado no servidor: base de dados, chaves e known_hosts ficam aqui e desaparecem no fim
+    app = _app(DATA_DIR=tmp.name, DATABASE_URL=f"sqlite:///{tmp.name}/lab.db", SQLALCHEMY_DATABASE_URI=f"sqlite:///{tmp.name}/lab.db", TESTING=False)
     rep = labcheck.Report("OMXPatch — validação em equipamentos reais (só leitura)")
     with app.app_context():
         for kind, specs in (("ssh", args.linux), ("wmi", args.windows)):
@@ -520,6 +523,7 @@ def cmd_lab_check(args) -> int:
     if not rep.rows:
         print("Nada a validar: indique --linux, --windows, --firewall e/ou --omxvuln (veja --help).")
         return 2
+    tmp.cleanup()
     print(rep.markdown())
     if args.out:
         Path(args.out + ".md").write_text(rep.markdown(), encoding="utf-8")

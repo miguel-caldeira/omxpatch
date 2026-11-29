@@ -206,7 +206,7 @@ def build_inventory(assets: list[Asset], transports: dict | None = None) -> dict
     creds = {}
     for a in assets:
         key = f"asset{a.id}"
-        v: dict = {"ansible_host": a.fqdn or a.ip or a.name, "omx_asset_id": a.id}
+        v: dict = {"ansible_host": a.address, "omx_asset_id": a.id}
         explicit = (transports or {}).get(a.id) or a.ansible_transport or ""
         via_agent = explicit == "agent" and not a.platform                                                  # equipamentos de rede não têm agente
         if via_agent:

@@ -53,7 +53,7 @@ def check(asset: Asset) -> dict:
         return {"ok": False, "transport": "?", "steps": steps}
     v = inv["all"]["hosts"][f"asset{asset.id}"]
     conn = v.get("ansible_connection") or "ssh"
-    host = v.get("ansible_host") or asset.fqdn or asset.ip or asset.name
+    host = v.get("ansible_host") or asset.address
     transport = {"omx_wmi": "WMI/DCOM + SMB", "winrm": "WinRM", "ssh": "SSH", "omx_agent": "agente (procuração)", "local": "API HTTPS",
                  "ansible.netcommon.network_cli": "SSH (equipamento de rede)"}.get(conn, conn)
     problems = eng.connection_problems(asset)

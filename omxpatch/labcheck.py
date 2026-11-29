@@ -56,11 +56,22 @@ def check_host(rep: Report, kind: str, host: str, user: str, password: str = "",
     from .engine.native_patch import _wua_system  # noqa: F401  (existência do caminho de instalação)
     sec = f"Servidor {host} ({'Windows · WMI' if kind == 'wmi' else 'Linux/macOS · SSH'})"
     ports = [(135, "RPC/DCOM"), (445, "SMB")] if kind == "wmi" else [(port or 22, "SSH")]
+    closed = []
     for p, label in ports:
         ok, d = _tcp(host, p)
-        rep.add(sec, f"Porta {p} — {label}", OK if ok else FAIL, d, "" if ok else "Abra a porta na firewall entre o servidor OMXPatch e o equipamento.")
+        hint = ""
         if not ok:
-            return
+            closed.append(p)
+            if kind == "wmi":
+                hint = ("Descartado por firewall (timed out): no Windows, Set-NetFirewallRule -Name FPS-SMB-In-TCP -Enabled True -Profile Domain,Private -RemoteAddress <IP do servidor OMXPatch>; "
+                        "WMI: Enable-NetFirewallRule -Name WMI-RPCSS-In-TCP,WMI-WINMGMT-In-TCP; e abra também a firewall de rede entre os dois." if "timed out" in d
+                        else "Recusada: o serviço não está a escutar (Windows: «Servidor» / «Partilha de ficheiros» e WMI ativos).")
+            else:
+                hint = "Abra a porta SSH na firewall entre o servidor OMXPatch e o equipamento e confirme que o sshd está ativo."
+        rep.add(sec, f"Porta {p} — {label}", OK if ok else FAIL, d, hint)
+    if closed:
+        rep.add(sec, "Restantes verificações", WARN, "não executadas", f"Abra as portas {', '.join(map(str, closed))} e repita: autenticação, inventário, atualizações e permissões só correm com a ligação estabelecida.")
+        return
     try:
         if kind == "wmi":
             t = make_transport("wmi", host=host, user=user, password=password, domain=domain, timeout=30)

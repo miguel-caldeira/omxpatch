@@ -170,6 +170,10 @@ def collect_updates(t, kind: str):
         res = fn(refresh=rem.sudo, _run=rem.run, _which=rem.which)
         if res is not None:
             items, note = res
+            if name == "dnf":
+                name = "dnf" if rem.which("dnf") else "yum"
+                if items and not any(i.get("category") == "security" for i in items):
+                    note += " (nenhuma classificada como de segurança: o sistema pode não publicar metadados de erratas — ex. CentOS 7, fim de suporte)"
             if not rem.sudo:
                 note += " (sem root nem sudo: lista de pacotes não atualizada com `apt-get update`/`dnf --refresh`; dados da última atualização local)"
             return items, name, note

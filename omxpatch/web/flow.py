@@ -66,7 +66,7 @@ def onboarding():
         audit("ansible_credential_created", f"{cred.name} ({kind}) — assistente")
     ip = host if all(c.isdigit() or c == "." for c in host) else ""
     data = {"uid": host.lower(), "name": name, "ip": ip, "fqdn": "" if ip else host, "os_family": os_family, "connection": "ansible", "managed": True,
-            "credential_id": cred.id, "ansible_user": cred.username or user, "kind": "server"}
+            "credential_id": cred.id, "ansible_user": cred.username or user, "kind": "server", "connect_address": host}
     if f.get("port", type=int):
         data["ansible_port"] = f.get("port", type=int)
     asset, _ = inventory.upsert_asset(tenant, data, source="manual")

@@ -320,7 +320,7 @@ def driver_for(asset: Asset) -> Driver:
     token = v.get("omx_api_token", "")
     if not token:
         raise FWError("falta a credencial de API (token/chave) no ativo")
-    host = v.get("ansible_host") or asset.fqdn or asset.ip
+    host = v.get("ansible_host") or asset.address
     default_port = 443
     return DRIVERS[asset.platform](host, int(v.get("ansible_port") or default_port), token, bool(v.get("omx_validate_certs", True)), v.get("omx_fw_opts") or {})
 

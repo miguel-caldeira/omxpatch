@@ -317,6 +317,7 @@ class Asset(TimestampMixin, db.Model):
     cyberark_role = db.Column(db.String(8), default="")         # componente CyberArk: vault | cpm | psm | psmp
     credential_id = db.Column(db.Integer, db.ForeignKey("ansible_credentials.id"), nullable=True)   # credencial usada pelo motor Ansible
     fw_enforce = db.Column(db.Boolean, default=False, nullable=False)   # firewall onde os controlos compensatórios de rede são aplicados
+    connect_address = db.Column(db.String(255), default="")        # endereço (IP ou nome interno) com que o servidor se liga SEM agente; nunca é reescrito pela descoberta
     ansible_transport = db.Column(db.String(8), default="")     # "" = direto (SSH/WinRM) | "agent" = o agente executa os comandos do Ansible (procuração)
     maintenance_group = db.Column(db.String(120), default="")
     cmdb_ref = db.Column(db.String(190), default="")            # ID na CMDB externa (ServiceNow, etc.)
@@ -342,6 +343,11 @@ class Asset(TimestampMixin, db.Model):
             if p.isdigit():
                 out.append(int(p))
         return out
+
+    @property
+    def address(self) -> str:
+        """Endereço de ligação sem agente: o definido pelo administrador; senão o IP; só depois o FQDN (que a descoberta pode reescrever com um nome externo)."""
+        return (self.connect_address or self.ip or self.fqdn or self.name or "").strip()
 
     @property
     def exec_mode(self) -> str:

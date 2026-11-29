@@ -552,3 +552,10 @@ omxpatch lab-check --linux root@10.0.0.20 --windows 'DOMINIO\\admin@10.0.0.30' -
 O comando testa ligação, autenticação, inventário, descoberta de atualizações e permissões para aplicar; lê os grupos das firewalls e corre o diagnóstico do OMXVuln. **Não altera nada** (o `--deep` cria e apaga logo uma tarefa agendada inofensiva no Windows). Gera `relatorio-lab.md` e `.json`, sem palavras-passe, com a causa e o que fazer em cada falha — é o que deve enviar se algo não funcionar. Código de saída 0 = tudo OK; 1 = há falhas; 2 = nada a validar.
 
 **Testes automáticos.** O CI corre a interface num Chromium real, instala o `.deb` do servidor e o `.rpm` do agente e atualiza sobre uma instalação com dados, para detetar estes problemas antes de chegarem a si.
+
+
+## 19.18 Endereço de ligação sem agente e acesso seguro ao Windows
+
+**Endereço de ligação.** Em cada ativo sem agente, «Endereço de ligação sem agente» fixa o IP ou nome **interno** a que o servidor se liga. Sem ele, usa-se o IP e só depois o FQDN. O nome que o próprio equipamento declara (`hostname -f`) é informação e nunca é usado como destino.
+
+**Windows sem abrir mais portas.** Por ordem de segurança: (1) **agente** — só ligações de saída (HTTPS, porta 4444), sem portas de entrada e sem guardar contas de administrador no servidor; (2) **WMI/SMB restrito** — regras `FPS-SMB-In-TCP` e `WMI-RPCSS-In-TCP`/`WMI-WINMGMT-In-TCP` só para o IP do servidor e perfis Domínio/Privado, WMI numa porta fixa (`winmgmt /standalonehost`), assinatura SMB obrigatória e SMBv1 desativado, conta dedicada com palavra-passe rotativa (LAPS) e sem *logon* interativo. O sem agente exige sempre uma conta de administrador local guardada (cifrada) no servidor; o agente não.
