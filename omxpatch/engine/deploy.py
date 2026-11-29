@@ -228,7 +228,7 @@ def patch_payload(c: Campaign, patch: Patch, asset: Asset) -> dict:
             "reboot_policy": c.reboot_policy, "bandwidth_kbps": c.bandwidth_kbps, "cves": patch.cve_list,
             "emergency": c.emergency, "os_family": asset.os_family, "product": patch.product, "size_bytes": int(patch.size_bytes or 0),
             "reboot_required": bool(patch.reboot_required), "reboot_notice_min": reboot_notice(asset.tenant_id),
-            "pre_script": c.pre_script or "", "post_script": c.post_script or ""}
+            "pre_script": getattr(c, "pre_script", "") or "", "post_script": getattr(c, "post_script", "") or ""}
 
 
 def create_ring_tasks(c: Campaign, tenant: Tenant, ring: int) -> int:
