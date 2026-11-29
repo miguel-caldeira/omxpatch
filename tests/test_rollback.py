@@ -134,7 +134,7 @@ def test_agent_side_rollback_for_linux_and_windows(monkeypatch):
     monkeypatch.setattr(windows, "run", lambda cmd, timeout=300, **kw: R(3010, ""))
     w = windows.rollback({"package": "KB5037771", "installer": "wua"})
     assert w["status"] == "succeeded" and w["reboot_pending"] is True and re.search("reiniciar", w["output"])
-    assert executor.HANDLERS["rollback"]({}, {"payload": {"package": "x; y", "target_version": "1"}})["status"] == "failed"
+    assert executor.HANDLERS["rollback"] is executor._rollback and executor.HANDLERS["rollback"]({}, {"payload": {"package": "x; y", "target_version": "1"}})["status"] == "failed"
 
 
 def test_task_page_offers_rollback_and_creates_the_task(app, tenant, alpha_admin):

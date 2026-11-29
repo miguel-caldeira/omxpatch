@@ -98,7 +98,6 @@ jobs:
   agentless-real-windows:      # acesso SEM agente (WMI/SMB) a um Windows REAL (o próprio runner, administrador local criado para o teste)
     runs-on: windows-latest
     timeout-minutes: 30
-    continue-on-error: true    # evidência: o loopback WMI/DCOM pode ser recusado pelo Windows; o relatório diz o que falhou
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

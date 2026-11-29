@@ -333,8 +333,7 @@ def _update_scan(client: Client, task: dict) -> dict:
             "sources": {k: {kk: vv for kk, vv in v.items() if kk in ("ok", "count")} for k, v in res.get("sources", {}).items()}}
 
 
-HANDLERS = {"exec": _exec, "agent_ctl": _agent_ctl, "update_scan": _update_scan, "practice_sim": _practice_sim, "practice_apply": _practice_apply, "practice_rollback": _practice_rollback, "simulate": _simulate, "patch": _patch, "rollback": _rollback, "validate": _validate, "bas": _bas, "control": _control, "wake": _wake, "inventory": _inventory,
-            "rollback": lambda c, t: {"status": "failed", "output": "Reversão automática não suportada neste agente"}}
+HANDLERS = {"exec": _exec, "agent_ctl": _agent_ctl, "update_scan": _update_scan, "practice_sim": _practice_sim, "practice_apply": _practice_apply, "practice_rollback": _practice_rollback, "simulate": _simulate, "patch": _patch, "rollback": _rollback, "validate": _validate, "bas": _bas, "control": _control, "wake": _wake, "inventory": _inventory}
 
 
 def execute(client: Client, task: dict) -> dict:

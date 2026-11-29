@@ -155,6 +155,12 @@ def _simulate_and_apply(rep: Report, sec: str, t, kind: str, items: list, apply:
                 rep.add(sec, "Versão instalada = versão prevista pela simulação", WARN, f"prevista {pr['version_after']}, instalada {res.get('installed_version')}", "")
             val = native_patch.linux_validate(t, {"patch": {"package": cand["package"], "version_fixed": pr.get("version_after") or ""}})
             rep.add(sec, "Validação pós-instalação", OK if val.get("checks", {}).get("patch_installed") is not False else FAIL, val.get("output", ""))
+            prev = res.get("previous_version") or ""
+            if ok and prev:
+                rb = native_patch.linux_rollback(t, {"package": cand["package"], "target_version": prev})
+                rep.add(sec, f"Reverter {cand['package']} para {prev} (altera o equipamento)", OK if rb.get("status") == "succeeded" else WARN,
+                        f"{rb.get('previous_version') or '—'} → {rb.get('installed_version') or '—'}",
+                        "" if rb.get("status") == "succeeded" else "A versão anterior já não está nos repositórios (normal quando só mantêm a última): a reversão exige uma origem que a guarde ou uma cópia local. " + rb.get("output", "")[-200:])
     except Exception as exc:  # noqa: BLE001
         rep.add(sec, "Simulação prévia (dry-run)", FAIL, f"{type(exc).__name__}: {exc}", "Envie este relatório para análise.")
 
