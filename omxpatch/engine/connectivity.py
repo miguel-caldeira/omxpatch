@@ -78,7 +78,7 @@ def check(asset: Asset) -> dict:
     elif conn == "omx_wmi":
         _wmi(steps, host, v)
     elif conn in ("ssh", "ansible.netcommon.network_cli"):
-        _ssh(steps, host, v, cfg, conn)
+        _ssh(steps, host, v, cfg, conn, asset.platform)
     elif conn == "local":
         _api(steps, host, v, asset)
     else:
@@ -117,7 +117,7 @@ def _wmi_hint(exc: Exception) -> str:
             "«Windows Management Instrumentation» e «Remote Procedure Call».")
 
 
-def _ssh(steps, host, v, cfg, conn):
+def _ssh(steps, host, v, cfg, conn, platform=""):
     from pathlib import Path
 
     from ..transports.ssh import SSHTransport
@@ -130,7 +130,12 @@ def _ssh(steps, host, v, cfg, conn):
     try:
         t.connect()
         _step(steps, "Autenticação SSH", True, f"{user}@{host} ({'chave' if key else 'palavra-passe'}); chaves em {Path(kh)}")
-        if conn == "ssh":
+        if conn == "ssh" and platform:                                  # firewall/rede por SSH: um comando de consulta do fabricante
+            from .native_net import PROFILES
+            r = t.run(PROFILES[platform]["version"], timeout=60)
+            _step(steps, "Executar comando de consulta", r.rc == 0 and bool((r.out or r.err).strip()), (r.out or r.err).strip().splitlines()[0][:160] if (r.out or r.err).strip() else "sem saída",
+                  "" if r.rc == 0 else "A conta precisa de permissão de leitura (administrador só de leitura chega).")
+        elif conn == "ssh":
             r = t.run("uname -sr; id -u", timeout=30)
             lines = r.out.strip().splitlines()
             _step(steps, "Executar comando", r.rc == 0, " · ".join(lines)[:160] or r.err.strip()[:160])

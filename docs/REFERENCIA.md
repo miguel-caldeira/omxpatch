@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.51.20261129
+# Referência técnica — OMXPatch 1.52.20261129
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
@@ -83,6 +83,8 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `AGENTLESS_QUEUE_MINUTES` | `[server] agentless_queue_minutes` | `30` |
 | `AGENT_QUEUE_MAX_HOURS` | `[agents] queue_max_hours` | `24` |
 | `AGENT_INSTALL_WAIT` | `[agents] install_wait` | `90` |
+| `NETUPGRADE_ENABLED` | `[server] netupgrade_enabled` | não |
+| `NET_ASSESS_HOURS` | `[server] net_assess_hours` | `24` |
 | `NETCONTROL_ENABLED` | `[server] netcontrol_enabled` | não |
 | `NETCONTROL_MAX_BLOCK_PREFIX` | `[server] netcontrol_max_block_prefix` | `24` |
 | `NETCONTROL_DEFAULT_TTL_MINUTES` | `[server] netcontrol_default_ttl_minutes` | `1440` |
@@ -221,6 +223,7 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `os_update` | Atualização do SO (Ansible) |
 | `sw_update` | Atualização de software (Ansible) |
 | `cyb_upgrade` | Atualização CyberArk (Ansible) |
+| `net_upgrade` | Upgrade de firmware (SSH) |
 | `agent_inst` | Instalar agente (SSH/WMI) |
 | `net_assess` | Avaliação de equipamento de rede |
 | `exec` | Execução remota (agente como procuração do Ansible) |
@@ -318,6 +321,12 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | ansible_ops | `/network` | GET | qualquer utilizador autenticado |
 | ansible_ops | `/network/baseline` | POST | admin |
 | ansible_ops | `/network/baseline/<int:bid>/delete` | POST | admin |
+| apd | `/apd` | GET | qualquer utilizador autenticado |
+| apd | `/apd/<int:pid>` | GET | qualquer utilizador autenticado |
+| apd | `/apd/save` | POST | admin/user |
+| apd | `/apd/<int:pid>/toggle` | POST | admin/user |
+| apd | `/apd/<int:pid>/run` | POST | admin/user |
+| apd | `/apd/<int:pid>/delete` | POST | admin/user |
 | auth | `/login` | GET,POST | qualquer utilizador autenticado |
 | auth | `/mfa` | GET,POST | qualquer utilizador autenticado |
 | auth | `/mfa/setup` | GET,POST | qualquer utilizador autenticado |

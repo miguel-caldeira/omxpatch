@@ -38,7 +38,8 @@ def onboarding():
     tenant = require_tenant()
     if request.method == "GET":
         creds = AnsibleCredential.query.filter_by(tenant_id=tenant.id, kind="password").all() + AnsibleCredential.query.filter_by(tenant_id=tenant.id, kind="ssh_key").all()
-        return render_template("flow/onboarding.html", os_choices=OS_CHOICES, creds=creds, form={})
+        from ..models import NET_PLATFORMS
+        return render_template("flow/onboarding.html", os_choices=OS_CHOICES, creds=creds, form={}, platforms=NET_PLATFORMS)
     f = request.form
     host, name = f.get("host", "").strip(), f.get("name", "").strip() or f.get("host", "").strip()
     os_family = f.get("os_family") if f.get("os_family") in OS_CHOICES else "linux"
@@ -67,6 +68,10 @@ def onboarding():
     ip = host if all(c.isdigit() or c == "." for c in host) else ""
     data = {"uid": host.lower(), "name": name, "ip": ip, "fqdn": "" if ip else host, "os_family": os_family, "connection": "ansible", "managed": True,
             "credential_id": cred.id, "ansible_user": cred.username or user, "kind": "server", "connect_address": host}
+    from ..models import NET_PLATFORMS
+    if f.get("platform") in NET_PLATFORMS:                          # firewall/rede: SSH por omissão (recolha de versão e configuração)
+        data.update(platform=f["platform"], kind="network")
+        data.pop("os_family", None)
     if f.get("port", type=int):
         data["ansible_port"] = f.get("port", type=int)
     asset, _ = inventory.upsert_asset(tenant, data, source="manual")
@@ -75,7 +80,7 @@ def onboarding():
     res = connectivity.check(asset)
     queued = 0
     if res["ok"]:
-        queued = pipeline.schedule(tenant, only_ids=[asset.id], force=True)       # inventário e atualizações já em fila
+        queued = pipeline.schedule(tenant, only_ids=[asset.id], force=True)       # inventário/recolha e atualizações já em fila
     audit("onboarding", f"{asset.name}: ligação {'OK' if res['ok'] else 'falhou'}")
     db.session.commit()
     return render_template("flow/onboarding_result.html", mode="agentless", os_family=os_family, name=name, res=res, asset=asset, queued=queued)

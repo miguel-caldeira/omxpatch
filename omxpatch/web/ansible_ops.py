@@ -38,7 +38,7 @@ def run():
     ids = [int(i) for i in f.getlist("asset_ids") if i.isdigit()]
     options = {"confirm_ok": bool(f.get("confirm_ok")), "reboot_policy": f.get("reboot_policy"), "security_only": bool(f.get("security_only")),
                "target_version": f.get("target_version"), "media_src": f.get("media_src"), "media_sha256": f.get("media_sha256"),
-               "upgrade_cmd": f.get("upgrade_cmd"), "post_cmd": f.get("post_cmd"), "confirm_word": f.get("confirm_word")}
+               "upgrade_cmd": f.get("upgrade_cmd"), "net_steps": f.get("net_steps"), "post_cmd": f.get("post_cmd"), "confirm_word": f.get("confirm_word")}
     try:
         tasks = eng.create_job(tenant, current_user, op, ids, mode, options)
     except eng.EngineError as exc:

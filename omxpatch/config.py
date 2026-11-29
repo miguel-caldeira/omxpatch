@@ -67,6 +67,8 @@ DEFAULTS: dict[str, object] = {
     "AGENTLESS_QUEUE_MINUTES": 30,        # tarefa sem agente em fila há mais que isto (nenhum motor a aceitou) falha: worker parado?
     "AGENT_QUEUE_MAX_HOURS": 24,          # tarefa em fila para um agente sem contacto há mais que isto é abandonada com erro
     "AGENT_INSTALL_WAIT": 90,             # segundos a aguardar o registo do agente depois de o instalar por SSH/WMI
+    "NETUPGRADE_ENABLED": False,          # upgrades de firmware de firewalls/rede por SSH (desligado por omissão; exige plano, confirmação e cópia de segurança)
+    "NET_ASSESS_HOURS": 24,               # recolha automática de versão e configuração por SSH (firewalls e rede)
     "NETCONTROL_ENABLED": False,          # controlos compensatórios nas firewalls de perímetro (Check Point/FortiGate/Palo Alto)
     "NETCONTROL_MAX_BLOCK_PREFIX": 24,    # rede mais larga que se pode bloquear (IPv4: /24)
     "NETCONTROL_DEFAULT_TTL_MINUTES": 1440, "NETCONTROL_PROTECTED": "",   # validade por omissão; redes que nunca se bloqueiam (vírgulas)

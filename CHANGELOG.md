@@ -2,6 +2,13 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Em `releases/<versão>/` (com `SHA256SUMS`) fica **apenas a versão atual**; as anteriores são removidas a cada nova versão (`packaging/prune_old_versions.sh`) e continuam acessíveis no histórico do git.
 
+## 1.52.20261129 — SSH por omissão em firewalls e políticas de patching automático (modelo Endpoint Central)
+- **Firewalls e equipamentos de rede por SSH (por omissão):** FortiGate, Palo Alto, Check Point, Cisco IOS/NX-OS, Junos e Arista são geridos por SSH com utilizador + palavra-passe/chave; a API só se a credencial for um token. Recolha automática (24 h) de **modelo, série e versão**, **cópia cifrada da configuração** (últimas 20) com contagem de linhas alteradas, e teste de ligação com o comando de consulta do fabricante. Onboarding com seletor de plataforma.
+- **Upgrade de firmware guardado:** `net_upgrade` com plano (simulação), cópia de segurança obrigatória, passos validados (PAN-OS embutido; restantes definidos pelo administrador), paragem no primeiro erro, reinício e verificação da versão. Desativado por omissão (`NETUPGRADE_ENABLED`) e com confirmação «ATUALIZAR».
+- **Políticas de patching automático (APD):** nova página *Patching → Políticas automáticas*: filtros (SO, gravidade, fabricante, dias após lançamento, etiquetas), aprovação automática sem alertas graves, descarga central, grupo de teste (anel 0) com observação, janelas, prazo e reinício. Uma campanha por patch, idempotente; pré-visualização do catálogo.
+- Manual 19.20 e 19.21 (mapeamento Endpoint Central e lacunas: servidores de distribuição/P2P, catálogo de terceiros, WinRM nativo). 11 + 3 testes novos.
+- **Não validado em equipamentos reais:** recolha e upgrade das firewalls (só simulados; use `omxpatch lab-check`).
+
 ## 1.51.20261129 — Uma só regra para «sem agente» e `omxpatch status`
 - **Defeito corrigido:** a **simulação** bloqueava itens com «Sem agente nem ligação Ansible: não é possível simular» em ativos com credencial cuja coluna «ligação» tinha ficado «agente» (defeito antigo do inventário, ou edição posterior do ativo). A simulação, o painel do Motor Ansible, o inventário, o Centro de comando e o SLA usavam regras diferentes; passam todos a usar a mesma (`exec_mode`: agente ativo → agente; senão, credencial/utilizador/transporte/endereço → sem agente).
 - Editar um ativo já não o reverte para «agente»; só um **agente real** tira o ativo do acesso sem agente.

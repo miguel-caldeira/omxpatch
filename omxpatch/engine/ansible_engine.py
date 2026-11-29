@@ -19,12 +19,13 @@ OPERATIONS = {
     "all": {"label": "Tudo: sistema operativo + software", "task": "os_update", "scope": "all", "kinds": ("windows", "linux", "macos")},
     "cyberark": {"label": "CyberArk: Vault, CPM, PSM, PSMP", "task": "cyb_upgrade", "scope": "", "kinds": ("cyberark",)},
     "agent_install": {"label": "Instalar o agente OMXPatch (por SSH/WMI, sem agente prévio)", "task": "agent_inst", "scope": "", "kinds": ("windows", "linux", "macos")},
+    "network_upgrade": {"label": "Upgrade de firmware de firewalls/rede por SSH (plano → cópia de segurança → upgrade → verificação)", "task": "net_upgrade", "scope": "", "kinds": ("network",)},
     "network": {"label": "Avaliar atualizações de switches, routers e firewalls (somente leitura)", "task": "net_assess", "scope": "", "kinds": ("network",)},
 }
 PLAYBOOKS = {("os_update", "windows"): "update_windows.yml", ("os_update", "linux"): "update_linux.yml", ("os_update", "macos"): "update_macos.yml",
              ("sw_update", "windows"): "update_windows.yml", ("sw_update", "linux"): "update_linux.yml", ("sw_update", "macos"): "update_macos.yml",
              ("cyb_upgrade", "any"): "cyberark_upgrade.yml", ("net_assess", "any"): "net_assess.yml"}
-TASK_TYPES = ("os_update", "sw_update", "cyb_upgrade", "net_assess", "agent_inst")
+TASK_TYPES = ("os_update", "sw_update", "cyb_upgrade", "net_assess", "net_upgrade", "agent_inst")
 CYBERARK_ORDER = ("vault", "cpm", "psm", "psmp")
 APPLY_FRESHNESS = timedelta(hours=24)
 CONFIRM_WORD = "ATUALIZAR"
@@ -111,8 +112,8 @@ def connection_problems(asset: Asset, transport: str | None = None) -> list[str]
             sec = {}
     out = []
     if asset.platform in ("fortios", "panos"):
-        if not sec.get("api_token"):
-            out.append("falta uma credencial do tipo «Token / chave de API» (utilizador de API só de leitura)")
+        if not sec.get("api_token") and not (user and (sec.get("password") or sec.get("ssh_key"))):
+            out.append("falta uma credencial SSH (utilizador + palavra-passe ou chave; por omissão) ou do tipo «Token / chave de API» (só de leitura)")
         return out
     if not user:
         out.append("falta o utilizador (campo «Utilizador Ansible» do ativo ou o utilizador da credencial)")
@@ -243,7 +244,7 @@ def build_inventory(assets: list[Asset], transports: dict | None = None) -> dict
                 if a.platform == "cisco_ios" and v.get("ansible_become_password"):
                     v.update({"ansible_become": True, "ansible_become_method": "enable"})
             elif a.platform in ("fortios", "panos"):
-                v["ansible_connection"] = "local"
+                v["ansible_connection"] = "local" if (c is not None and c.kind == "api_token") else "ssh"        # SSH por omissão; o token de API só se for essa a credencial
             v["omx_validate_certs"] = winrm_opts.get("validate_certs", True) is not False
             v["omx_fw_opts"] = {k: winrm_opts[k] for k in ("group_block", "group_isolate", "vsys", "cp_package", "cp_targets", "cp_domain", "tag_block", "tag_isolate") if winrm_opts.get(k)}
             add(f"net_{a.platform}", key)
@@ -347,6 +348,8 @@ def create_job(tenant: Tenant, user, op: str, asset_ids: list[int], mode: str, o
         missing = [a.name for a in assets if _fresh_assessment(a, op) is None]
         if missing:
             raise EngineError("Faça primeiro a avaliação (últimas 24 h) destes ativos: " + ", ".join(missing[:5]))
+    if op == "network_upgrade":
+        base.update(_netupgrade_options(options, mode, assets))
     if op == "cyberark":
         base.update(_cyberark_options(options, mode))
         assets = sorted(assets, key=lambda a: CYBERARK_ORDER.index(a.cyberark_role))
@@ -371,6 +374,26 @@ def create_job(tenant: Tenant, user, op: str, asset_ids: list[int], mode: str, o
         tasks.append(t)
         cur_stage.append(t)
     return tasks
+
+
+def _netupgrade_options(o: dict, mode: str, assets: list) -> dict:
+    """Upgrade de firmware: versão de destino, passos opcionais do fabricante e, ao aplicar, as proteções (ativado, confirmação escrita, plano válido)."""
+    from flask import current_app
+
+    from . import native_net
+    target = str(o.get("target_version") or "").strip()
+    steps = [s.strip() for s in str(o.get("net_steps") or "").splitlines() if s.strip()]
+    for a in assets:
+        try:
+            native_net.plan(a, target, steps)
+        except ValueError as exc:
+            raise EngineError(f"{a.name}: {exc}") from exc
+    if mode == "apply":
+        if not current_app.config.get("NETUPGRADE_ENABLED"):
+            raise EngineError("Os upgrades de firmware estão desativados (NETUPGRADE_ENABLED). Ative-os em Sistema → Configuração depois de ler o manual (19.20).")
+        if str(o.get("confirm_word") or "") != CONFIRM_WORD:
+            raise EngineError(f"Escreva «{CONFIRM_WORD}» para confirmar o upgrade de firmware.")
+    return {"target_version": target, "steps": steps}
 
 
 def _cyberark_options(o: dict, mode: str) -> dict:

@@ -6,6 +6,7 @@
 <div class="row"><div><label for="host">Nome ou IP do equipamento</label><input id="host" name="host" required placeholder="srv-web-01 ou 10.0.0.15"></div>
 <div><label for="name">Nome a mostrar (opcional)</label><input id="name" name="name"></div>
 <div><label for="os_family">Sistema operativo</label><select id="os_family" name="os_family">{% for k, v in os_choices.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+<div><label for="platform">Firewall / equipamento de rede (opcional)</label><select id="platform" name="platform"><option value="">— servidor —</option>{% for k, v in platforms.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
 <div><label for="mode">Como gerir</label><select id="mode" name="mode"><option value="agentless">Sem agente (SSH/WMI) — recomendado para começar</option><option value="agent">Com agente (instalar no equipamento)</option></select></div></div>
 <h2>Acesso (só para «sem agente»)</h2>
 <div class="row"><div><label for="username">Utilizador (Windows: DOMINIO\utilizador)</label><input id="username" name="username" autocomplete="off"></div>

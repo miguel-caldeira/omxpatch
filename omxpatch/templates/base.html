@@ -26,6 +26,7 @@
                         (url_for('main.signals_page'), 'Sinais', true, 'signal' in ep), (url_for('secops.advisor_page'), 'IA', true, 'advisor' in ep)]) }}
     {{ dd('Patching', [(url_for('patching.patches_list'), 'Patches', true, ep.startswith('patching.patch') or ep == 'patching.advisories'), (url_for('updates.updates_list'), 'Atualizações', true, ep.startswith('updates.')),
                        (url_for('patching.update_sources'), 'Origens e simulações', true, ep == 'patching.update_sources' or 'preflight' in ep),
+                       (url_for('apd.policies'), 'Políticas automáticas', true, ep.startswith('apd.')),
                        (url_for('patching.campaigns'), 'Campanhas', true, 'campaign' in ep or 'task' in ep),
                        (url_for('patching.rings_page'), 'Anéis e janelas', true, ep in ('patching.rings_page', 'patching.windows', 'patching.blackout_create')),
                        (url_for('plans.plans_list'), 'Operações e boas práticas', true, ep.startswith('plans.'))]) }}

@@ -570,3 +570,37 @@ sudo /opt/omxpatch/venv/bin/omxpatch lab-check ...   # validação só de leitur
 ```
 
 O **Ansible só é necessário** para controlos, CyberArk, equipamentos de rede e winget/Chocolatey/Homebrew. O inventário, a descoberta de atualizações, a aplicação de patches e a validação em Linux/Windows usam SSH/WMI diretamente.
+
+
+## 19.20 SSH por omissão em Linux e firewalls: versões, configuração e upgrades
+
+O **SSH é o transporte por omissão** para servidores Linux e para equipamentos de rede sem agente (FortiGate, Palo Alto, Check Point, Cisco IOS/NX-OS, Junos, Arista). A API HTTPS só é usada se a credencial do ativo for do tipo «Token / chave de API».
+
+| Fase | O que o OMXPatch faz por SSH | Resultado |
+|---|---|---|
+| Ligação | testa a porta, autentica e corre o comando de consulta do fabricante (`get system status`, `show system info`, `show version`…) | passo a passo na página do ativo e em *Fluxo* |
+| Versões | `net_assess` (automático de 24 em 24 h, `NET_ASSESS_HOURS`) lê modelo, número de série e versão; no PAN-OS pergunta também as versões disponíveis | versão e *EoL* no ativo |
+| Configuração | lê a configuração completa, guarda uma **cópia cifrada** (últimas 20) e indica quantas linhas mudaram desde a anterior | alerta de alterações fora de controlo |
+| Upgrade | `net_upgrade`: **plano → cópia de segurança → passos → reinício → verificação da versão** | só com `NETUPGRADE_ENABLED` e a palavra «ATUALIZAR» |
+
+**Proteções do upgrade de firmware** (desativado por omissão): (1) a simulação mostra o plano e nada executa; (2) o «aplicar» exige uma avaliação feita nas últimas 24 h, o interruptor `NETUPGRADE_ENABLED` e a palavra de confirmação; (3) antes de qualquer passo é guardada a configuração e, **se a cópia falhar, o upgrade é recusado**; (4) o primeiro passo que falhe interrompe tudo e **nunca** se reinicia depois de uma falha; (5) após o reinício o OMXPatch volta a ligar e só dá sucesso se a versão for a esperada. No PAN-OS o fluxo é embutido (download → install → restart); nas restantes plataformas o administrador indica passos próprios (um por linha, `{v}` = versão de destino), sem caracteres de shell.
+
+> **Honestidade:** a recolha e o upgrade foram testados contra equipamentos **simulados**; o `lab-check` valida em equipamentos reais, só de leitura. Faça o primeiro upgrade num equipamento de laboratório, com acesso à consola.
+
+## 19.21 Políticas de patching automático (modelo Endpoint Central)
+
+Menu **Patching → Políticas automáticas**. A cadeia equivale à do ManageEngine Endpoint Central:
+
+| Endpoint Central | OMXPatch |
+|---|---|
+| Sincronização do catálogo de patches | recolhas do agente ou por SSH/WMI (e OMXVuln) alimentam o repositório |
+| Inventário e deteção de patches em falta | `inventory` + `update_scan` automáticos (Fluxo) |
+| Política APD (aprovação e instalação automáticas) | **Política**: SO, gravidade, fabricante, «N dias após o lançamento», etiquetas |
+| Grupo de teste e aprovação | **anel 0** como grupo de teste; observação (RingPolicy) e, opcionalmente, promoção só depois de aprovada por uma pessoa |
+| Descarga central dos binários | uma única descarga para o repositório (com SHA-256); Linux sem agente usa o gestor de pacotes do SO |
+| Janelas, prazo e reinício | janelas de manutenção, congelações, prazo (ignora janelas, nunca congelações), política de reinício com aviso e adiamento |
+| Simulação prévia | `require_preflight` |
+
+Em cada ciclo do worker, cada política ativa aprova os patches que cumprem os filtros e **não** têm alerta grave da Patch Intelligence, descarrega o instalador e cria **uma campanha por patch** (idempotente). A página de detalhe mostra, para cada patch do catálogo, porque entra ou não na política.
+
+**Ainda não existe** (comparado com o Endpoint Central): servidores de distribuição e P2P para otimizar largura de banda (só há limite de kbps por campanha), sincronização de catálogo directamente dos fabricantes de aplicações de terceiros e WinRM nativo.

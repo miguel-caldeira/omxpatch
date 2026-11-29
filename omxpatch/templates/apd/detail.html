@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}{% block title %}{{ pol.name }}{% endblock %}
+{% block content %}<h1>{{ pol.name }} <span class="muted small">{{ 'ativa' if pol.enabled else 'pausada' }}</span></h1>
+<p class="small">{{ pol.last_result or 'Ainda não correu.' }}</p>
+{% if current_user.can_write %}<form method="post" action="{{ url_for('apd.run_now', pid=pol.id) }}" class="inline">{{ csrf() }}<button class="btn sm">Aplicar agora</button></form>
+<form method="post" action="{{ url_for('apd.delete', pid=pol.id) }}" class="inline">{{ csrf() }}<button class="btn sm sec">Apagar</button></form>
+<div class="panel"><h2>Definições</h2>{% with pol=pol %}{% include "apd/_form.html" %}{% endwith %}</div>{% endif %}
+<div class="panel"><h2>Pré-visualização do catálogo</h2><table><tr><th>Patch</th><th>Gravidade</th><th>Resultado</th></tr>
+{% for r in rows %}<tr><td>{{ r.patch.patch_uid }}<div class="muted small">{{ r.patch.title }}</div></td><td>{{ r.patch.severity }}</td><td class="small">{{ 'sim — ' if r.ok else 'não — ' }}{{ r.why }}</td></tr>{% else %}<tr><td colspan="3" class="muted">Catálogo vazio: execute uma recolha de atualizações.</td></tr>{% endfor %}</table></div>
+<div class="panel"><h2>Campanhas criadas ({{ camps|length }})</h2><table>{% for c in camps %}<tr><td><a href="{{ url_for('patching.campaign_detail', campaign_id=c.id) }}">{{ c.name }}</a></td><td>{{ c.status }}</td></tr>{% else %}<tr><td class="muted">Nenhuma.</td></tr>{% endfor %}</table></div>{% endblock %}

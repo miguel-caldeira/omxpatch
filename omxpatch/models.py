@@ -60,7 +60,7 @@ TASK_TYPES = {"update_scan": "Descobrir atualizações", "practice_sim": "Simula
               "simulate": "Simulação prévia", "inventory": "Inventário", "patch": "Aplicar patch", "validate": "Validar", "bas": "Simulação (BAS)",
               "control": "Controlo compensatório", "rollback": "Reverter patch", "wake": "Wake-on-LAN",
               "agent_ctl": "Comando ao agente", "os_update": "Atualização do SO (Ansible)", "sw_update": "Atualização de software (Ansible)",
-              "cyb_upgrade": "Atualização CyberArk (Ansible)", "agent_inst": "Instalar agente (SSH/WMI)", "net_assess": "Avaliação de equipamento de rede",
+              "cyb_upgrade": "Atualização CyberArk (Ansible)", "net_upgrade": "Upgrade de firmware (SSH)", "agent_inst": "Instalar agente (SSH/WMI)", "net_assess": "Avaliação de equipamento de rede",
               "exec": "Execução remota (agente como procuração do Ansible)"}
 TASK_STATUSES = {"pending": "Pendente", "waiting_window": "À espera da janela", "waking": "Wake-on-LAN",
                  "queued": "Em fila", "sent": "Enviada ao agente", "running": "Em execução",
@@ -1037,6 +1037,21 @@ NET_VERDICTS = {"current": "Atualizado", "update": "Atualização disponível", 
                 "vulnerable": "Versão com vulnerabilidades conhecidas", "unknown": "Indeterminado"}
 
 
+class NetConfigBackup(db.Model):
+    """Cópia da configuração de um equipamento de rede/firewall recolhida por SSH (cifrada: contém segredos) e deteção de alterações."""
+    __tablename__ = "net_config_backups"
+    id = db.Column(db.Integer, primary_key=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("tenants.id"), nullable=False, index=True)
+    asset_id = db.Column(db.Integer, db.ForeignKey("assets.id"), nullable=False, index=True)
+    taken_at = db.Column(db.DateTime, default=utcnow, nullable=False, index=True)
+    sha256 = db.Column(db.String(64), default="")
+    size_bytes = db.Column(db.Integer, default=0)
+    lines = db.Column(db.Integer, default=0)
+    changed_lines = db.Column(db.Integer, default=0)          # linhas diferentes da cópia anterior (0 = sem alterações)
+    content = db.Column(db.Text, default="")                  # cifrado com a chave dos conectores
+    asset = db.relationship("Asset")
+
+
 class NetBaseline(TimestampMixin, db.Model):
     """Política de versões por plataforma/modelo (definida pelo administrador): mínima, recomendada e versões em fim de suporte."""
     __tablename__ = "net_baselines"
@@ -1185,3 +1200,38 @@ class BaselineItem(TimestampMixin, db.Model):
     @property
     def cve_list(self) -> list[str]:
         return jloads(self.cves, [])
+
+
+class PatchPolicy(TimestampMixin, db.Model):
+    """Política de aprovação e instalação automática de patches (modelo «Automated Patch Deployment» do Endpoint Central).
+
+    Patches novos que cumprem os filtros são aprovados (se não houver alertas graves), descarregados para o repositório e instalados
+    em campanha: primeiro o grupo de teste (anel 0), com observação, e só depois os restantes anéis — sempre dentro das janelas de
+    manutenção e com a política de reinício escolhida."""
+    __tablename__ = "patch_policies"
+    id = db.Column(db.Integer, primary_key=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("tenants.id"), nullable=False, index=True)
+    name = db.Column(db.String(200), nullable=False)
+    enabled = db.Column(db.Boolean, default=True, nullable=False)
+    os_family = db.Column(db.String(16), default="")             # vazio: todos
+    severities = db.Column(db.String(80), default="critical,high")   # lista separada por vírgulas
+    vendor_like = db.Column(db.String(200), default="")          # filtro opcional (texto contido no fabricante/produto/título)
+    min_age_days = db.Column(db.Integer, default=0)              # «instalar N dias depois do lançamento»
+    tags = db.Column(db.String(200), default="")                 # âmbito: etiquetas dos ativos (vazio: todos)
+    test_group = db.Column(db.Boolean, default=True, nullable=False)   # grupo de teste (anel 0) antes do resto
+    auto_promote = db.Column(db.Boolean, default=True, nullable=False)  # False: depois do teste espera aprovação humana
+    reboot_policy = db.Column(db.String(10), default="if_needed")
+    respect_windows = db.Column(db.Boolean, default=True, nullable=False)
+    deadline_days = db.Column(db.Integer, default=0)             # prazo para ignorar janelas (nunca as congelações); 0: sem prazo
+    require_preflight = db.Column(db.Boolean, default=True, nullable=False)
+    bandwidth_kbps = db.Column(db.Integer, default=0)
+    last_run_at = db.Column(db.DateTime, nullable=True)
+    last_result = db.Column(db.String(300), default="")
+
+    @property
+    def severity_list(self) -> list[str]:
+        return [s for s in (self.severities or "").replace(" ", "").split(",") if s]
+
+    @property
+    def tag_list(self) -> list[str]:
+        return [s.strip() for s in (self.tags or "").split(",") if s.strip()]

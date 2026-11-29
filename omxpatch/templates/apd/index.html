@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}{% block title %}Políticas de patching{% endblock %}
+{% block content %}<h1>Políticas de patching automático</h1>
+<p class="muted small">Como no Endpoint Central: o catálogo é atualizado pelas recolhas (agente ou SSH/WMI), a política escolhe o que entra, <strong>aprova</strong> (se a Patch Intelligence não tiver alertas graves), <strong>descarrega</strong> uma só vez para o repositório e instala primeiro no <strong>grupo de teste</strong> (anel 0), depois nos restantes anéis, sempre nas janelas de manutenção e com a política de reinício escolhida.</p>
+<div class="panel"><h2>Políticas ({{ pols|length }})</h2><table><tr><th>Nome</th><th>Âmbito</th><th>Estado</th><th>Campanhas</th><th>Último ciclo</th><th></th></tr>
+{% for p in pols %}<tr><td><a href="{{ url_for('apd.detail', pid=p.id) }}">{{ p.name }}</a></td><td class="small">{{ p.os_family or 'todos os sistemas' }} · {{ p.severities or 'qualquer gravidade' }}{% if p.min_age_days %} · +{{ p.min_age_days }} d{% endif %}</td>
+<td>{{ 'ativa' if p.enabled else 'pausada' }}</td><td>{{ counts[p.id] }}</td><td class="small">{{ p.last_run_at.strftime('%Y-%m-%d %H:%M') if p.last_run_at else '—' }}<div class="muted">{{ p.last_result }}</div></td>
+<td>{% if current_user.can_write %}<form method="post" action="{{ url_for('apd.toggle', pid=p.id) }}" class="inline">{{ csrf() }}<button class="btn sm sec">{{ 'Pausar' if p.enabled else 'Ativar' }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Sem políticas: crie uma abaixo (sugestão: Windows e Linux, gravidade crítica/alta, grupo de teste e prazo de 7 dias).</td></tr>{% endfor %}</table></div>
+{% if current_user.can_write %}<div class="panel"><h2>Nova política</h2>{% with pol=None %}{% include "apd/_form.html" %}{% endwith %}</div>{% endif %}{% endblock %}

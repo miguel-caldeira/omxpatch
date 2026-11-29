@@ -56,6 +56,8 @@ CATALOG: dict[str, tuple] = {
     "LOGIN_LOCK_MINUTES": ("Bloqueio (min)", "Segurança", "int", 1, 1440, True, ""),
     "PASSWORD_MIN_LENGTH": ("Tamanho mínimo da palavra-passe", "Segurança", "int", 8, 64, True, ""),
     "TLS_MIN_VERSION": ("TLS mínimo", "Segurança", "choice", None, ("1.2", "1.3"), False, "1.3 exclui clientes antigos."),
+    "NETUPGRADE_ENABLED": ("Upgrades de firmware por SSH (firewalls/rede)", "Agentes", "bool", None, None, True, "Desligado por omissão. Exige plano, confirmação escrita e cópia de segurança da configuração."),
+    "NET_ASSESS_HOURS": ("Recolha automática de firewalls/rede (h)", "Atualizações", "int", 1, 168, False, "Versão e configuração por SSH, com cópia cifrada e deteção de alterações."),
     "INVENTORY_HOURS": ("Inventário automático sem agente (h)", "Atualizações", "int", 1, 168, False, "Periodicidade com que o servidor recolhe sozinho o inventário dos ativos sem agente."),
     "UPDATES_SCAN_HOURS": ("Descoberta de atualizações (h)", "Atualizações", "int", 1, 168, True, "Periodicidade com que cada agente descobre e envia as atualizações instaláveis."),
     "UPDATES_AUTO_DOWNLOAD": ("Descarregar atualizações para o servidor", "Atualizações", "bool", None, None, False, "Descarga proativa para o repositório (com SHA-256)."),

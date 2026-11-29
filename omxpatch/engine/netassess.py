@@ -54,6 +54,14 @@ def _json(value) -> dict:
 
 def parse_fortios(raw: dict) -> dict:
     out = {"version": "", "model": "", "hostname": "", "serial": "", "available": []}
+    cli = _clip(raw.get("cli"))
+    if cli:                                                      # SSH (por omissão): «get system status»
+        m = re.search(r"^Version:\s*(\S+?)\s+v?(\d+\.\d+\.\d+)[,\s]", cli, re.M) or re.search(r"^Version:\s*(\S+)\s+v([\d.]+)", cli, re.M)
+        if m:
+            out["model"], out["version"] = m.group(1), m.group(2)
+        out["serial"], out["hostname"] = _first(r"^Serial-Number:\s*(\S+)", cli), _first(r"^Hostname:\s*(\S+)", cli)
+        out["notes"] = "lido por SSH (get system status); as versões disponíveis vêm da política de versões"
+        return out
     st = _json(raw.get("status"))
     res = st.get("results") if isinstance(st.get("results"), dict) else {}
     out["version"] = str(st.get("version") or res.get("version") or "").lstrip("v")
@@ -83,6 +91,13 @@ def _xml(text: str):
 
 def parse_panos(raw: dict) -> dict:
     out = {"version": "", "model": "", "hostname": "", "serial": "", "available": [], "downloaded": []}
+    cli = _clip(raw.get("cli"))
+    if cli:                                                      # SSH (por omissão): «show system info»
+        out.update(version=_first(r"^sw-version:\s*(\S+)", cli), model=_first(r"^model:\s*(\S+)", cli), hostname=_first(r"^hostname:\s*(\S+)", cli), serial=_first(r"^serial:\s*(\S+)", cli))
+        for v in re.findall(r"^\s*(\d+\.\d+\.\d+(?:-h\d+)?)\s+\S+\s+\S+\s+(?:yes|no|downloaded|\S+)", _clip(raw.get("software")), re.M):
+            out["available"].append(v)
+        out["notes"] = "lido por SSH (show system info); versões disponíveis: request system software check"
+        return out
     root = _xml(raw.get("info"))
     if root is not None:
         sysn = root.find(".//system")

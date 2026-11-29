@@ -5,6 +5,7 @@
 * ``overview``: o estado de cada ativo em cada etapa e o **próximo passo** único a executar."""
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
 from flask import current_app
@@ -56,8 +57,29 @@ def schedule(tenant, now=None, only_ids: list[int] | None = None, force: bool = 
                 continue
             db.session.add(Task(tenant_id=tenant.id, type=ttype, asset_id=a.id, ring=a.ring, mode="ansible", status="queued", payload="{}"))
             n += 1
+    n += _schedule_network(tenant, now, only_ids, force)
     if n:
         db.session.commit()
+    return n
+
+
+def _schedule_network(tenant, now, only_ids, force) -> int:
+    """Firewalls e equipamentos de rede por SSH: recolha automática da versão e da configuração (como o *scan* periódico dos postos)."""
+    from . import native_net
+    hours = max(1, int(current_app.config.get("NET_ASSESS_HOURS", 24)))
+    n = 0
+    for a in Asset.query.filter_by(tenant_id=tenant.id).all():
+        if a.platform not in native_net.PROFILES or (only_ids is not None and a.id not in only_ids) or not (a.credential_id or a.ansible_user):
+            continue
+        probe = Task(tenant_id=tenant.id, type="net_assess", asset_id=a.id, mode="ansible", payload="{}")
+        probe.asset = a
+        if not native_net.supports(probe):
+            continue
+        done = last_ok(tenant.id, a.id, "net_assess")
+        if (done and done > now - timedelta(hours=hours) and not force) or _pending(tenant.id, a.id, "net_assess") or (_recent_failure(tenant.id, a.id, "net_assess", now) and not force):
+            continue
+        db.session.add(Task(tenant_id=tenant.id, type="net_assess", asset_id=a.id, ring=a.ring, mode="ansible", status="queued", payload=json.dumps({"op": "network", "mode": "assess"})))
+        n += 1
     return n
 
 
