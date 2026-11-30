@@ -18,12 +18,14 @@ import uuid
 
 from . import ansible_engine, ansible_runner, native_exec, native_patch, orchestrator
 
-TYPES = ("inventory", "update_scan", "simulate", "patch", "rollback")
+TYPES = ("inventory", "update_scan", "simulate", "patch", "rollback", "validate", "os_update", "sw_update")
 VER_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+:~_\-]{0,100}$")
 URL_OK = re.compile(r"^https://[A-Za-z0-9.\-]+(:\d{1,5})?/[A-Za-z0-9._~%/+\-=&?:@]{0,900}$")
 ARGS_OK = re.compile(r"^[A-Za-z0-9 /\-_=.:]{0,200}$")
 KB_OK = re.compile(r"(?i)^KB\d{6,8}$")
 MARK = "@@OMXJSON"
+NOROOT_MSG = ("O utilizador não é root e o sudo pede palavra-passe: aplicar atualizações exige root. Adicione «NOPASSWD» ao sudoers do utilizador, "
+              "indique a palavra-passe de sudo na credencial, ou use uma conta root/administrador.")
 
 
 # --------------------------------------------------------------------------- decisão
@@ -35,8 +37,20 @@ def why_not(task) -> str:
     if not orchestrator.uses_playbooks(task.tenant_id):
         return "motor nativo escolhido"
     a, p = task.asset, task.payload_data
+    if a is not None and a.os_family == "windows" and orchestrator.engine_for(task.tenant_id) == "ansible" and "ansible.windows" in orchestrator.missing_collections():
+        return "falta a coleção ansible.windows no Ansible local (sudo omxpatch ansible-doctor --fix)"
+    if a is not None and a.os_family == "windows" and orchestrator.engine_for(task.tenant_id) == "ansible":
+        try:
+            conn = ansible_engine.build_inventory([a])["all"]["hosts"][f"asset{a.id}"].get("ansible_connection")
+        except Exception:  # noqa: BLE001 - a configuração inválida é explicada pela própria tarefa
+            conn = None
+        if conn == "omx_wmi":
+            return ("WMI pelo Ansible local ainda não foi validado num Windows real (o motor nativo WMI foi): use WinRM/SSH no ativo ou o Semaphore/AWX para usar "
+                    "playbooks no Windows")
     if a is None or a.os_family not in ("linux", "windows"):
         return f"sistema {a.os_family or 'desconhecido'} sem playbook (use o agente)"
+    if task.type == "sw_update" and a.os_family == "windows":
+        return "winget/Chocolatey sem playbook (use o agente)"
     if task.type == "patch" and a.os_family == "windows":
         inst = str(p.get("installer") or "wua").lower()
         if inst in ("msi", "exe"):
@@ -57,13 +71,18 @@ def supports(task) -> bool:
 _LINUX_PRELUDE = r"""
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a LC_ALL=C
 run() { _id=$1; shift; echo "@@o_$_id"; "$@" 2>&1; _rc=$?; echo "@@r_$_id"; echo $_rc; }
+SUDO=; if [ "$(id -u)" != 0 ] && command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then SUDO="sudo -n"; fi
+NOROOT=no; if [ "$(id -u)" != 0 ] && [ -z "$SUDO" ]; then NOROOT=yes; fi
+"""
+_NEED_ROOT = r"""
+if [ "$NOROOT" = yes ]; then echo '@@noroot'; echo '@@end'; exit 0; fi
 """
 
 LINUX_SCAN = _LINUX_PRELUDE + r"""
 echo '@@tools'; for t in apt-get apt-cache dnf yum zypper rpm; do command -v $t >/dev/null 2>&1 && echo $t; done
 echo '@@uid'; id -u
 if command -v apt-get >/dev/null 2>&1; then
-  run apt_update apt-get update -q
+  run apt_update $SUDO apt-get update -q
   run apt_sim apt-get -s dist-upgrade
   if apt-get -s dist-upgrade 2>/dev/null | grep -q '^Inst '; then
     run apt_uris apt-get -qq --print-uris -y dist-upgrade
@@ -72,7 +91,7 @@ if command -v apt-get >/dev/null 2>&1; then
   fi
 elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
   m=dnf; command -v dnf >/dev/null 2>&1 || m=yum
-  if [ "$m" = dnf ]; then run dnf_check dnf -q check-update --refresh; else run dnf_check yum -q check-update; fi
+  if [ "$m" = dnf ]; then run dnf_check $SUDO dnf -q check-update --refresh; else run dnf_check yum -q check-update; fi
   names=$($m -q check-update 2>/dev/null | awk 'NF==3 && $1 ~ /\./ {n=$1; sub(/\.[^.]*$/,"",n); print n}' | head -400)
   if [ -n "$names" ]; then run dnf_info $m -q updateinfo list --updates; run rpm_q rpm -q --qf '%{NAME} %{VERSION}-%{RELEASE}\n' $names; fi
 elif command -v zypper >/dev/null 2>&1; then
@@ -87,6 +106,7 @@ def linux_sim_script(pkg: str) -> str:
     return _LINUX_PRELUDE + f"""
 echo '@@tools'; for t in apt-get apt-cache dnf yum zypper rpm; do command -v $t >/dev/null 2>&1 && echo $t; done
 echo '@@uid'; id -u
+echo '@@sudo'; [ -n "$SUDO" ] && echo yes || echo no
 echo '@@ver'; (dpkg-query -W -f='${{Version}}' {q} 2>/dev/null || rpm -q --qf '%{{VERSION}}-%{{RELEASE}}' {q} 2>/dev/null) | grep -v 'not installed'; echo
 if command -v apt-get >/dev/null 2>&1; then run apt apt-get -s install --only-upgrade {q}
 elif command -v dnf >/dev/null 2>&1; then run dnf dnf -q check-update {q}
@@ -107,9 +127,9 @@ def _embed(name: str, body: str) -> str:
 def linux_patch_script(pkg: str, pre: str, post: str, policy: str, notice_min: int) -> str:
     q = shlex.quote(pkg)
     secs = max(1, min(int(notice_min or 2), 1440))
-    s = _LINUX_PRELUDE + 'T=$(mktemp -d); trap \'rm -rf "$T"\' EXIT\n'
+    s = _LINUX_PRELUDE + _NEED_ROOT + 'T=$(mktemp -d); trap \'rm -rf "$T"\' EXIT\n'
     if pre:
-        s += _embed("pre", pre) + "echo '@@pre'; sh \"$T/pre.sh\" 2>&1; _p=$?; echo '@@pre_rc'; echo $_p\n[ $_p -ne 0 ] && { echo '@@end'; exit 0; }\n"
+        s += _embed("pre", pre) + "echo '@@pre'; $SUDO sh \"$T/pre.sh\" 2>&1; _p=$?; echo '@@pre_rc'; echo $_p\n[ $_p -ne 0 ] && { echo '@@end'; exit 0; }\n"
     s += f"""
 M=; for t in apt-get dnf yum zypper; do command -v $t >/dev/null 2>&1 && M=$t && break; done
 echo '@@mgr'; echo "$M"
@@ -117,9 +137,9 @@ ver() {{ if [ "$M" = apt-get ]; then dpkg-query -W -f='${{Version}}' "$1" 2>/dev
 echo '@@before'; ver {q}
 echo '@@install'
 case "$M" in
-  apt-get) apt-get update -q >/dev/null 2>&1; apt-get install -y -q --only-upgrade {q} 2>&1 ;;
-  dnf|yum) $M upgrade -y {q} 2>&1 ;;
-  zypper) zypper --non-interactive update {q} 2>&1 ;;
+  apt-get) $SUDO apt-get update -q >/dev/null 2>&1; $SUDO apt-get install -y -q --only-upgrade {q} 2>&1 ;;
+  dnf|yum) $SUDO $M upgrade -y {q} 2>&1 ;;
+  zypper) $SUDO zypper --non-interactive update {q} 2>&1 ;;
   *) echo "Nenhum gestor de pacotes suportado"; false ;;
 esac
 _irc=$?
@@ -130,25 +150,55 @@ if [ "$RB" = no ] && command -v needs-restarting >/dev/null 2>&1; then needs-res
 echo '@@reboot'; echo $RB
 """
     if post:
-        s += _embed("post", post) + "if [ \"$(ver " + q + ")\" != '' ]; then echo '@@post'; sh \"$T/post.sh\" 2>&1; _q=$?; echo '@@post_rc'; echo $_q; fi\n"
+        s += _embed("post", post) + "if [ \"$(ver " + q + ")\" != '' ]; then echo '@@post'; $SUDO sh \"$T/post.sh\" 2>&1; _q=$?; echo '@@post_rc'; echo $_q; fi\n"
     if policy in ("force", "if_needed"):
         cond = '[ "$RB" = yes ]' if policy == "if_needed" else "true"
-        s += f"if [ -n \"$(ver {q})\" ] && {cond}; then shutdown -r +{secs} 'OMXPatch: reinício para concluir a atualização' >/dev/null 2>&1 && echo '@@scheduled' && echo {secs}; fi\n"
+        s += f"if [ -n \"$(ver {q})\" ] && {cond}; then $SUDO shutdown -r +{secs} 'OMXPatch: reinício para concluir a atualização' >/dev/null 2>&1 && echo '@@scheduled' && echo {secs}; fi\n"
+    return s + "echo '@@end'\n"
+
+
+def linux_upgrade_script(names: list[str], all_scope: bool, policy: str, notice_min: int) -> str:
+    """Atualização do sistema: pacotes indicados (só segurança) ou tudo; com ``all_scope`` também snap/flatpak. Reinício conforme a política."""
+    qn = " ".join(shlex.quote(n) for n in names)
+    secs = max(1, min(int(notice_min or 2), 1440))
+    s = _LINUX_PRELUDE + _NEED_ROOT + f"""
+M=; for t in apt-get dnf yum zypper; do command -v $t >/dev/null 2>&1 && M=$t && break; done
+echo '@@mgr'; echo "$M"
+echo '@@install'
+case "$M" in
+  apt-get) $SUDO apt-get update -q >/dev/null 2>&1; if [ -n "{qn}" ]; then $SUDO apt-get install -y -q --only-upgrade {qn} 2>&1; else $SUDO apt-get dist-upgrade -y -q 2>&1; fi ;;
+  dnf|yum) $SUDO $M upgrade -y {qn} 2>&1 ;;
+  zypper) $SUDO zypper --non-interactive update {qn} 2>&1 ;;
+  *) echo "Nenhum gestor de pacotes suportado"; false ;;
+esac
+_irc=$?
+echo '@@install_rc'; echo $_irc
+"""
+    if all_scope:
+        s += ("for tl in snap flatpak; do if command -v $tl >/dev/null 2>&1; then echo \"[$tl]\"; "
+              "if [ $tl = snap ]; then $SUDO snap refresh 2>&1; else $SUDO flatpak update -y --noninteractive 2>&1; fi; fi; done\n")
+    s += """RB=no; [ -f /var/run/reboot-required ] && RB=yes
+if [ "$RB" = no ] && command -v needs-restarting >/dev/null 2>&1; then needs-restarting -r >/dev/null 2>&1 || RB=yes; fi
+echo '@@reboot'; echo $RB
+"""
+    if policy in ("force", "if_needed"):
+        cond = '[ "$RB" = yes ]' if policy == "if_needed" else "true"
+        s += f"if [ $_irc -eq 0 ] && {cond}; then $SUDO shutdown -r +{secs} 'OMXPatch: reinício para concluir a atualização' >/dev/null 2>&1 && echo '@@scheduled' && echo {secs}; fi\n"
     return s + "echo '@@end'\n"
 
 
 def linux_rollback_script(pkg: str, ver: str) -> str:
     q, v = shlex.quote(pkg), shlex.quote(ver)
-    return _LINUX_PRELUDE + f"""
+    return _LINUX_PRELUDE + _NEED_ROOT + f"""
 M=; for t in apt-get dnf yum zypper; do command -v $t >/dev/null 2>&1 && M=$t && break; done
 ver() {{ if [ "$M" = apt-get ]; then dpkg-query -W -f='${{Version}}' "$1" 2>/dev/null; else rpm -q --qf '%{{VERSION}}-%{{RELEASE}}' "$1" 2>/dev/null | grep -v 'not installed'; fi; echo; }}
 echo '@@mgr'; echo "$M"
 echo '@@before'; ver {q}
 echo '@@install'
 case "$M" in
-  apt-get) apt-get install -y -q --allow-downgrades {q}={v} 2>&1 ;;
-  dnf|yum) $M downgrade -y {q}-{v} 2>&1 ;;
-  zypper) zypper --non-interactive install --oldpackage {q}={v} 2>&1 ;;
+  apt-get) $SUDO apt-get install -y -q --allow-downgrades {q}={v} 2>&1 ;;
+  dnf|yum) $SUDO $M downgrade -y {q}-{v} 2>&1 ;;
+  zypper) $SUDO zypper --non-interactive install --oldpackage {q}={v} 2>&1 ;;
   *) echo "Nenhum gestor de pacotes suportado"; false ;;
 esac
 _irc=$?
@@ -178,10 +228,10 @@ def _ps_block(name: str, body: str) -> str:
     return f"$omx_{name} = @'\n{body}\n'@\n"
 
 
-def windows_patch_script(kbs: list[str], pre: str, post: str, policy: str, notice_min: int) -> str:
+def windows_patch_script(kbs: list[str], pre: str, post: str, policy: str, notice_min: int, sec_only: bool = False) -> str:
     out = _win_tmp()
     secs = max(60, min(int(notice_min or 2), 1440) * 60)
-    inst = native_patch._WUA_INSTALL.replace("@@KBS@@", ",".join(f"'{k.upper()}'" for k in kbs)).replace("@@SEC@@", "$false")
+    inst = native_patch._WUA_INSTALL.replace("@@KBS@@", ",".join(f"'{k.upper()}'" for k in kbs)).replace("@@SEC@@", "$true" if sec_only else "$false")
     reboot = (f"\nif ($res.status -eq 'succeeded' -and ('{policy}' -eq 'force' -or ('{policy}' -eq 'if_needed' -and $res.reboot))) "
               f"{{ shutdown.exe /r /t {secs} /c 'OMXPatch: reinício para concluir a atualização' | Out-Null; $res.scheduled = {secs} }}\n")
     head, _, tail = inst.rpartition("\n[IO.File]::WriteAllText")
@@ -232,14 +282,16 @@ def _explain(output: str, rc: int) -> str:
     """Causa legível quando o playbook não devolveu resultado (ligação, autenticação, privilégios, módulo em falta…)."""
     o = output or ""
     rules = (
+        (r"Missing sudo password|sudo: a password is required|Incorrect sudo password|sudo: no tty present|become.*password",
+         "O utilizador não é root e o sudo pede palavra-passe: use root, configure «NOPASSWD» ou indique a palavra-passe de sudo na credencial"),
         (r"UNREACHABLE|Failed to connect|timed out|Connection (refused|timed out)|No route to host|Could not resolve",
          "Sem ligação ao equipamento (SSH/WinRM/WMI): confirme o endereço, a porta e a firewall entre o motor ({engine}) e o ativo"),
         (r"Authentication failed|Permission denied|Invalid/incorrect password|authentication or permission failure|401 Unauthorized|logon failure",
          "Autenticação recusada: confirme o utilizador e a palavra-passe/chave na credencial do ativo"),
-        (r"Missing sudo password|sudo: a password is required|Incorrect sudo password|MODULE FAILURE.*sudo|become.*password",
-         "O utilizador não é root e o sudo pede palavra-passe: use root ou configure «NOPASSWD»/a palavra-passe de sudo na credencial"),
         (r"couldn't resolve module/action|ansible\.windows|collection .* not found|ERROR! the playbook:.*could not be found",
          "Faltam coleções/playbooks no motor ({engine}): instale ansible.windows e community.general e confirme o repositório dos playbooks"),
+        (r"you must install the sshpass program|sshpass",
+         "Falta o «sshpass» neste servidor (o Ansible precisa dele para SSH com palavra-passe): sudo apt-get install sshpass, ou use uma chave SSH na credencial"),
         (r"Failed to install requirements|Error when downloading|Unknown error when attempting to call Galaxy",
          "O motor não conseguiu instalar as coleções (Galaxy sem acesso): ative «skip_galaxy_install» se já estão instaladas"),
     )
@@ -262,6 +314,8 @@ def _exec(task, script: str, system: bool = False, timeout: int = 1800) -> tuple
     if a.os_family == "windows":
         extra["omx_system"] = bool(system)
     inv = ansible_engine.build_inventory([a], windows_transport_override=orchestrator.windows_override(task.tenant_id))
+    if a.os_family != "windows" and any(v.get("ansible_become_password") for v in inv["all"]["hosts"].values()):
+        extra["omx_become"] = True                                      # credencial com palavra-passe de sudo: o Ansible escala (become)
     res = ansible_runner.run_playbook(pb, inv, extra, limit=f"asset{a.id}", timeout_minutes=max(5, timeout // 60 + 5), tenant_id=task.tenant_id, task_id=task.id)
     if res.get("engine_error"):
         return None, res["output"]
@@ -306,13 +360,14 @@ def _replay(sec: dict[str, str]):
     return run
 
 
-def _scan_linux(task) -> dict:
+def _collect_linux(task):
+    """(itens, origem, nota, execução) ou (None, relatório de falha)."""
     r, why = _exec(task, LINUX_SCAN, timeout=1800)
     if r is None:
-        return {"status": "failed", "output": why}
+        return None, {"status": "failed", "output": why}
     sec = native_exec._sections(r["out"])
     if "end" not in sec and "tools" not in sec:
-        return {"status": "failed", "output": f"O script de descoberta não devolveu dados (código {r['rc']}): {(r['err'] or r['out']).strip()[-400:]}"}
+        return None, {"status": "failed", "output": f"O script de descoberta não devolveu dados (código {r['rc']}): {(r['err'] or r['out']).strip()[-400:]}"}
     tools = set(sec.get("tools", "").split())
     from omxpatch_agent.updates import linux as lx
     run = _replay(sec)
@@ -323,26 +378,103 @@ def _scan_linux(task) -> dict:
                 items, note = res
                 src = name if name != "dnf" else ("dnf" if "dnf" in tools else "yum")
                 if sec.get("uid", "").strip() != "0":
-                    note += " (a conta não é root: o motor usa become/sudo; sem privilégios a lista não é atualizada)"
-                return native_exec.ingest_scan(task, items, src, f"{note} [via {r['engine']}]")
+                    note += " (a conta não é root: sem sudo a lista de pacotes não é atualizada)"
+                return items, src, f"{note} [via {r['engine']}]", r
     except RuntimeError as exc:
-        return {"status": "failed", "output": str(exc)}
-    return {"status": "failed", "output": "Nenhum gestor de pacotes suportado no equipamento (apt, dnf/yum, zypper)."}
+        return None, {"status": "failed", "output": str(exc)}
+    return None, {"status": "failed", "output": "Nenhum gestor de pacotes suportado no equipamento (apt, dnf/yum, zypper)."}
 
 
-def _scan_windows(task) -> dict:
+def _collect_windows(task):
     from omxpatch_agent.updates import windows as wu
     r, why = _exec(task, win_wrap(wu.WUA_SCRIPT, _win_tmp()), system=True, timeout=1800)
     if r is None:
-        return {"status": "failed", "output": why}
+        return None, {"status": "failed", "output": why}
     try:
         raw = r["out"].split(MARK, 1)[1] if MARK in r["out"] else ""
         if not raw.strip():
-            return {"status": "failed", "output": "Windows Update: o PowerShell não devolveu resultado. " + wu._wua_hint(r["out"] + r["err"])}
+            return None, {"status": "failed", "output": "Windows Update: o PowerShell não devolveu resultado. " + wu._wua_hint(r["out"] + r["err"])}
         items = wu.parse_wua_json(raw.strip())
     except (ValueError, RuntimeError) as exc:
-        return {"status": "failed", "output": f"Windows Update: {exc}"}
-    return native_exec.ingest_scan(task, items, "wua", f"{len(items)} atualização(ões) do Windows Update [via {r['engine']}]")
+        return None, {"status": "failed", "output": f"Windows Update: {exc}"}
+    return items, "wua", f"{len(items)} atualização(ões) do Windows Update [via {r['engine']}]", r
+
+
+def _scan_linux(task) -> dict:
+    c = _collect_linux(task)
+    return c[1] if c[0] is None else native_exec.ingest_scan(task, c[0], c[1], c[2])
+
+
+def _scan_windows(task) -> dict:
+    c = _collect_windows(task)
+    return c[1] if c[0] is None else native_exec.ingest_scan(task, c[0], c[1], c[2])
+
+
+def _validate(task) -> dict:
+    p = task.payload_data
+    if task.asset.os_family == "windows":
+        pkg = str((p.get("patch") or {}).get("package") or "")
+        kb = pkg.upper() if KB_OK.match(pkg) else ""
+        r, why = _exec(task, win_wrap(native_patch._PS_VALIDATE.replace("@@KB@@", kb), _win_tmp()), timeout=600)
+        if r is None:
+            return {"status": "failed", "output": why}
+        try:
+            return native_patch.windows_validate_report(_win_json(r["out"]), kb)
+        except (ValueError, IndexError):
+            return {"status": "failed", "output": "O PowerShell não devolveu resultado da validação."}
+    r, why = _exec(task, native_patch.validate_script(p, with_version=True), timeout=600)
+    if r is None:
+        return {"status": "failed", "output": why}
+    ver = native_exec._sections(r["out"]).get("ver", "").strip()
+    rep = native_patch.validate_report(r["out"], p, ver)
+    rep["output"] += f" [via {r['engine']}]"
+    return rep
+
+
+def _os_update(task) -> dict:
+    """Avaliar (lista o que está pendente) ou aplicar (instala e confirma o que ficou por instalar) as atualizações do sistema."""
+    p = task.payload_data
+    win = task.asset.os_family == "windows"
+    mode, scope, sec_only = p.get("mode", "assess"), str(p.get("omx_scope") or "os"), bool(p.get("security_only"))
+    c = (_collect_windows if win else _collect_linux)(task)
+    if c[0] is None:
+        return c[1]
+    items, src, note, r0 = c
+    pending = [dict(i, security=i.get("category") == "security") for i in items if (i.get("category") == "security" or not sec_only)]
+    if mode == "assess":
+        return {"status": "succeeded", "mode": "assess", "scope": scope, "pending": pending, "applied": [], "pending_count": len(pending), "reboot_pending": False, "output": note}
+    policy, notice = str(p.get("reboot_policy") or "if_needed"), p.get("reboot_notice_min", 2)
+    if win:
+        r, why = _exec(task, windows_patch_script([], "", "", policy, notice, sec_only=sec_only), system=True, timeout=7200)
+        if r is None:
+            return {"status": "failed", "output": why}
+        try:
+            d = _win_json(r["out"])
+        except (ValueError, IndexError) as exc:
+            return {"status": "failed", "output": f"Instalação: {exc}"}
+        ok, done = d.get("status") == "succeeded", d.get("installed", [])
+        applied = [{"name": x.get("title", ""), "package": x.get("title", ""), "new_version": ""} for x in done if x.get("code") in (2, 3)]
+        return {"status": "succeeded" if ok else "failed", "mode": "apply", "scope": "os", "pending": [], "applied": applied, "pending_count": len(done),
+                "reboot_pending": bool(d.get("reboot")) and not d.get("scheduled"), "output": f"Windows Update: {d.get('message', '')} — {len(done)} instalada(s). [via {r['engine']}]"}
+    names = [i["package"] for i in pending if native_patch.SAFE_PKG.match(i.get("package", ""))] if sec_only else []
+    if not pending or (sec_only and not names):
+        return {"status": "succeeded", "mode": "apply", "scope": scope, "pending": [], "applied": [], "pending_count": 0, "reboot_pending": False, "output": f"Nada a instalar. {note}"}
+    r, why = _exec(task, linux_upgrade_script(names, scope == "all", policy, notice), timeout=7200)
+    if r is None:
+        return {"status": "failed", "output": why}
+    s = native_exec._sections(r["out"])
+    if "noroot" in s:
+        return {"status": "failed", "output": NOROOT_MSG}
+    irc = int((s.get("install_rc") or "1").strip() or 1)
+    log = s.get("install", "")[-8000:]
+    if irc != 0:
+        return {"status": "failed", "mode": "apply", "output": f"Falhou ({s.get('mgr', '').strip() or '?'}, código {irc}).\n{log}"}
+    after = _collect_linux(task)
+    left = {i["package"] for i in (after[0] or [])} if after[0] is not None else set()
+    applied = [i for i in pending if i["package"] not in left]
+    sched = f"\nReinício agendado para daqui a {s['scheduled'].strip()} minuto(s)." if "scheduled" in s else ""
+    return {"status": "succeeded", "mode": "apply", "scope": scope, "pending": [], "applied": applied, "pending_count": len(applied),
+            "reboot_pending": "yes" in s.get("reboot", "") and "scheduled" not in s, "output": f"{len(applied)} atualizada(s); {len(left)} ainda pendente(s). [via {r['engine']}]{sched}\n{log}"}
 
 
 def _inventory(task) -> dict:
@@ -408,7 +540,7 @@ class ReplayTransport:
         if c == "id -u":
             return Result(0, (s.get("uid", "0").strip() + "\n").encode())
         if c == "sudo -n true":
-            return Result(0)
+            return Result(0 if (s.get("uid", "").strip() == "0" or "yes" in s.get("sudo", "")) else 1)
         if c.startswith("command -v "):
             return Result(0 if shlex.split(c)[-1] in self.tools else 1)
         if "dpkg-query -W -f" in c and "${Version}" in c:
@@ -485,6 +617,8 @@ def _patch(task) -> dict:
 
 def _linux_report(r: dict, post: bool, engine: str) -> dict:
     s = native_exec._sections(r["out"])
+    if "noroot" in s:
+        return {"status": "failed", "output": NOROOT_MSG}
     if "pre_rc" in s and s["pre_rc"].strip() != "0":
         return {"status": "failed", "pre_script_failed": True, "output": f"Pré-script falhou (código {s['pre_rc'].strip()}): o patch NÃO foi instalado.\n{s.get('pre', '')[-1500:]}"}
     if "install_rc" not in s:
@@ -528,6 +662,8 @@ def _rollback(task) -> dict:
     if r is None:
         return {"status": "failed", "output": why}
     s = native_exec._sections(r["out"])
+    if "noroot" in s:
+        return {"status": "failed", "output": NOROOT_MSG}
     before, after = s.get("before", "").strip(), s.get("after", "").strip()
     irc = int((s.get("install_rc") or "1").strip() or 1)
     ok = irc == 0 and after == ver
@@ -540,6 +676,6 @@ def _rollback(task) -> dict:
 def run(task) -> dict:
     t0 = time.time()
     rep = {"inventory": _inventory, "update_scan": lambda t: (_scan_windows if t.asset.os_family == "windows" else _scan_linux)(t),
-           "simulate": _simulate, "patch": _patch, "rollback": _rollback}[task.type](task)
+           "simulate": _simulate, "patch": _patch, "rollback": _rollback, "validate": _validate, "os_update": _os_update, "sw_update": _os_update}[task.type](task)
     rep.setdefault("duration_s", int(time.time() - t0))
     return rep

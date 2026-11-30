@@ -2,10 +2,10 @@
 # Executa UM script do OMXPatch no equipamento (Linux/macOS) e devolve rc + saída. É o «executor» de toda a mecânica de updates:
 # inventário, descoberta, simulação, patch e reversão. A lógica vive no OMXPatch (scripts e analisadores testados); aqui só há ligação,
 # privilégios (become) e tempo-limite — por isso corre igual em Ansible local, Semaphore e AWX.
-# Variáveis: omx_script (texto do script), omx_timeout (segundos).
+# Variáveis: omx_script (texto do script), omx_timeout (segundos), omx_become (true quando a credencial tem palavra-passe de sudo).
 - name: OMXPatch — executar script (Linux/macOS)
   hosts: all
-  become: true
+  become: "{{ omx_become | default(false) | bool }}"      # só com palavra-passe de sudo configurada; senão o script usa «sudo -n» onde precisa
   gather_facts: false
   tasks:
     - name: Executar o script

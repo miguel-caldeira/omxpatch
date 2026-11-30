@@ -91,12 +91,16 @@ def test_real_simulation_uses_the_real_package_manager_dry_run(app, tenant):
 
 FAKE_APT = """#!/bin/sh
 S="$OMX_STATE"
+case "$*" in
+  *"-s dist-upgrade"*) [ -f "$S/pending" ] && echo "Inst openssl [3.0.13-1] (3.0.13-4 Ubuntu:24.04/noble-security [amd64])"; exit 0 ;;
+  *dist-upgrade*) rm -f "$S/pending"; echo "dist-upgrade ok"; echo "3.0.13-4" > "$S/openssl.ver"; exit 0 ;;
+esac
 case "$1" in
   update) exit 0 ;;
   install)
     for a in "$@"; do pkg="$a"; done
     case "$*" in
-      *--only-upgrade*) echo "3.0.13-4" > "$S/$pkg.ver"; echo "Setting up $pkg (3.0.13-4)" ;;
+      *--only-upgrade*) echo "3.0.13-4" > "$S/$pkg.ver"; rm -f "$S/pending"; echo "Setting up $pkg (3.0.13-4)" ;;
       *--allow-downgrades*) n="${pkg%%=*}"; v="${pkg#*=}"; if [ "$v" = 9.9.9 ]; then echo "E: Version not found"; exit 100; fi; echo "$v" > "$S/$n.ver"; echo "downgraded $n" ;;
     esac ;;
 esac
@@ -176,14 +180,16 @@ def test_unreachable_target_gives_an_actionable_message(app, tenant, monkeypatch
         assert rep["status"] == "failed" and "token recusado" in rep["output"]
 
 
-def test_why_not_explains_the_fallbacks(app, tenant):
+def test_why_not_explains_the_fallbacks(app, tenant, monkeypatch):
+    monkeypatch.setattr(orch, "missing_collections", lambda: [])
     with app.app_context():
         mac = _asset(tenant, "mac1", os_family="macos", ip="10.9.8.1")
         win = _asset(tenant, "win1", os_family="windows", ip="10.9.8.2")
         assert "macos" in orch_tasks.why_not(_task(mac, "inventory"))
         assert "só no repositório local" in orch_tasks.why_not(_task(win, "patch", {"installer": "msi"}))
         assert orch_tasks.why_not(_task(win, "patch", {"installer": "wua", "uid": "KB5037771"})) == ""
-        assert orch_tasks.why_not(_task(win, "validate")) == "tipo de tarefa fora do motor de playbooks"
+        assert orch_tasks.why_not(_task(win, "validate")) == "" and orch_tasks.why_not(_task(win, "os_update")) == ""
+        assert "winget" in orch_tasks.why_not(_task(win, "sw_update")) and orch_tasks.why_not(_task(win, "control")) == "tipo de tarefa fora do motor de playbooks"
         app.config["UPDATE_ENGINE"] = "native"
         assert orch_tasks.why_not(_task(win, "inventory")) == "motor nativo escolhido"
 
@@ -247,7 +253,7 @@ def test_tasks_run_end_to_end_through_a_real_semaphore(app, tenant, semaphore):
 
 def test_replay_transport_understands_sudo_prefixed_commands():
     """Fora de root os comandos chegam com «sudo -n env …»: a simulação tem de os reconhecer (defeito apanhado no CI, que corre sem root)."""
-    sec = {"uid": "1001", "tools": "apt-get\ndpkg", "ver": "1.2-3", "df": "Filesystem 1048576-blocks Used Available Capacity Mounted on\n/dev/sda1 100000 1000 50000 2% /",
+    sec = {"uid": "1001", "sudo": "yes", "tools": "apt-get\ndpkg", "ver": "1.2-3", "df": "Filesystem 1048576-blocks Used Available Capacity Mounted on\n/dev/sda1 100000 1000 50000 2% /",
            "o_apt": "Inst bash [1.2-3] (1.2-4 Ubuntu [amd64])", "r_apt": "0", "reboot": "no"}
     t = orch_tasks.ReplayTransport(sec)
     assert t.run("id -u").out.strip() == "1001" and t.run("sudo -n true").rc == 0
@@ -255,3 +261,86 @@ def test_replay_transport_understands_sudo_prefixed_commands():
     assert t.run("sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -s install --only-upgrade bash 2>&1").out.startswith("Inst bash")
     assert t.run("sudo -n dpkg-query -W -f '${Version}' bash 2>&1").out.strip() == "1.2-3"
     assert t.run("command -v apt-get").rc == 0 and t.run("command -v dnf").rc == 1
+    assert orch_tasks.ReplayTransport({**sec, "sudo": "no"}).run("sudo -n true").rc == 1                  # sem sudo: a simulação marca «sem privilégios»
+
+
+def test_not_root_without_sudo_is_explicit_for_mutating_tasks(app, tenant, monkeypatch):
+    """Patch/reversão sem root nem sudo: mensagem clara (e nada é instalado), em vez de «sem ligação»."""
+    with app.app_context():
+        a = _linux(tenant, "noroot", "10.9.7.1")
+        monkeypatch.setattr(orch_tasks, "_exec", lambda *x, **k: ({"rc": 0, "out": "@@noroot\n@@end\n", "err": "", "engine": "ansible"}, ""))
+        for t in (_task(a, "patch", {"package": "openssl", "installer": "apt"}), _task(a, "rollback", {"package": "openssl", "target_version": "1.0"})):
+            rep = ansible_runner.run_task(t)
+            assert rep["status"] == "failed" and "não é root" in rep["output"] and "NOPASSWD" in rep["output"]
+
+
+def test_sudo_password_failures_are_not_reported_as_connection_problems():
+    msg = orch_tasks._explain('fatal: [asset1]: FAILED! => {"changed": false, "msg": "Task failed: Missing sudo password"}', 2)
+    assert "sudo pede palavra-passe" in msg and "Sem ligação" not in msg
+    assert "Sem ligação" in orch_tasks._explain('fatal: [a]: UNREACHABLE! => {"msg": "Connection timed out"}', 4)
+
+
+def test_real_validation_and_os_update_assess(app, tenant):
+    """Validação e avaliação do sistema por scripts (sem módulos Ansible no destino): num Ubuntu real."""
+    with app.app_context():
+        a = _linux(tenant, "real10", "10.9.9.10")
+        val = ansible_runner.run_task(_task(a, "validate", {"software": "bash", "patched_at_epoch": 1, "patch": {"package": "bash", "version_fixed": "1.0"}}))
+        assert val["status"] == "succeeded" and val["checks"]["patch_installed"] is True and "pacote bash =" in val["output"], val.get("output")
+        low = ansible_runner.run_task(_task(a, "validate", {"patch": {"package": "bash", "version_fixed": "999.0"}}))
+        assert low["checks"]["patch_installed"] is False
+        ass = ansible_runner.run_task(_task(a, "os_update", {"mode": "assess", "security_only": True}))
+        assert ass["status"] == "succeeded" and ass["mode"] == "assess" and isinstance(ass["pending"], list) and ass["pending_count"] == len(ass["pending"]), ass.get("output")
+
+
+def test_os_update_apply_installs_only_security_and_reports_what_was_applied(app, tenant, fake_pm):
+    with app.app_context():
+        a = _linux(tenant, "real11", "10.9.9.11")
+        (fake_pm / "pending").write_text("1")
+        rep = ansible_runner.run_task(_task(a, "os_update", {"mode": "apply", "security_only": True, "reboot_policy": "none"}))
+        assert rep["status"] == "succeeded" and rep["mode"] == "apply", rep.get("output")
+        assert [x["package"] for x in rep["applied"]] == ["openssl"] and "1 atualizada(s)" in rep["output"] and (fake_pm / "openssl.ver").read_text().strip() == "3.0.13-4"
+        assert "--only-upgrade" in (fake_pm / "apt.log").read_text()                       # só segurança: nunca um dist-upgrade geral
+        again = ansible_runner.run_task(_task(a, "os_update", {"mode": "apply", "security_only": True}))
+        assert again["status"] == "succeeded" and again["applied"] == [] and "Nada a instalar" in again["output"]
+        (fake_pm / "pending").write_text("1")
+        full = ansible_runner.run_task(_task(a, "os_update", {"mode": "apply", "reboot_policy": "force", "reboot_notice_min": 4}))
+        assert full["status"] == "succeeded" and "+4" in (fake_pm / "shutdown.log").read_text() and "Reinício agendado para daqui a 4" in full["output"]
+
+
+def test_windows_falls_back_to_native_when_the_local_ansible_lacks_its_collection(app, tenant, monkeypatch):
+    """Sem a coleção ansible.windows o Ansible local não corre PowerShell: usa-se o motor nativo e diz-se porquê (em vez de «módulo não encontrado»)."""
+    with app.app_context():
+        win = _asset(tenant, "winlocal", os_family="windows", ip="10.9.6.1")
+        lin = _linux(tenant, "linlocal", "10.9.6.2")
+        monkeypatch.setattr(orch, "missing_collections", lambda: ["ansible.windows", "community.general"])
+        assert "ansible.windows" in orch_tasks.why_not(_task(win, "inventory")) and "ansible-doctor --fix" in orch_tasks.why_not(_task(win, "patch", {"installer": "wua", "uid": "KB5037771"}))
+        assert orch_tasks.why_not(_task(lin, "inventory")) == ""                         # Linux só usa módulos nativos do Ansible
+        monkeypatch.setattr(orch, "missing_collections", lambda: [])
+        assert orch_tasks.why_not(_task(win, "inventory")) == ""
+
+
+def test_auto_does_not_pick_a_broken_local_ansible(app, tenant, monkeypatch):
+    with app.app_context():
+        from omxpatch.engine import ansible_doctor
+        app.config["UPDATE_ENGINE"] = "auto"
+        monkeypatch.setattr(ansible_runner, "available", lambda: True)
+        monkeypatch.setattr(ansible_doctor, "diagnose", lambda *a, **k: {"ok": False, "reason": "broken"})
+        assert orch.engine_for(tenant.id) == "native"
+        monkeypatch.setattr(ansible_doctor, "diagnose", lambda *a, **k: {"ok": True, "reason": "missing_collections", "missing_collections": ["ansible.windows"]})
+        assert orch.engine_for(tenant.id) == "ansible"
+
+
+def test_windows_over_local_ansible_wmi_uses_the_validated_native_engine(app, tenant, monkeypatch):
+    """O Windows por WMI pelo Ansible local não está validado num Windows real; o motor nativo WMI está: fica nativo, com a razão."""
+    with app.app_context():
+        win = _asset(tenant, "winwmi", os_family="windows", ip="10.9.5.1")
+        monkeypatch.setattr(orch, "missing_collections", lambda: [])
+        monkeypatch.setattr(orch_tasks.ansible_engine, "build_inventory", lambda assets, *a, **k: {"all": {"hosts": {f"asset{assets[0].id}": {"ansible_connection": "omx_wmi"}}}})
+        assert "ainda não foi validado" in orch_tasks.why_not(_task(win, "inventory"))
+        monkeypatch.setattr(orch_tasks.ansible_engine, "build_inventory", lambda assets, *a, **k: {"all": {"hosts": {f"asset{assets[0].id}": {"ansible_connection": "winrm"}}}})
+        assert orch_tasks.why_not(_task(win, "inventory")) == ""                       # WinRM/SSH: playbooks
+
+
+def test_sshpass_missing_is_explained(app):
+    msg = orch_tasks._explain("to use the 'ssh' connection type with passwords or pkcs11_provider, you must install the sshpass program", 2)
+    assert "sshpass" in msg and "apt-get install sshpass" in msg

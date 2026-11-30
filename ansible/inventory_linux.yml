@@ -1,7 +1,7 @@
 ---
 - name: OMXPatch — inventário (Linux)
   hosts: linux
-  become: true
+  become: "{{ omx_become | default(false) | bool }}"      # só leitura: não exige root
   gather_facts: true
   tasks:
     - ansible.builtin.package_facts:

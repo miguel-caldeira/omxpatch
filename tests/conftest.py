@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from datetime import timedelta
 
@@ -24,9 +25,17 @@ def app(tmp_path, monkeypatch):
     from omxpatch import ratelimit, metrics
     ratelimit.reset()
     metrics.reset()
+    dburl = os.environ.get("OMX_TEST_DB_URL") or f"sqlite:///{tmp_path}/t.db"          # OMX_TEST_DB_URL=postgresql+psycopg://…: corre a suite contra PostgreSQL
+    if not dburl.startswith("sqlite"):
+        from sqlalchemy import create_engine, text
+        eng = create_engine(dburl)
+        with eng.begin() as c:
+            c.execute(text("DROP SCHEMA public CASCADE"))
+            c.execute(text("CREATE SCHEMA public"))
+        eng.dispose()
     app = create_app({"DATA_DIR": str(tmp_path), "TESTING": True, "KEV_ENABLED": False, "NVD_ENABLED": False,
                       "EPSS_ENABLED": False, "MITRE_ENABLED": False, "ANSIBLE_ENABLED": False,
-                      "DATABASE_URL": f"sqlite:///{tmp_path}/t.db", "SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path}/t.db",
+                      "DATABASE_URL": dburl, "SQLALCHEMY_DATABASE_URI": dburl,
                       "BASE_URL": "https://omxpatch.test"}, start_worker=False)
     with app.app_context():
         a, b = Tenant(name="Alpha", slug="alpha"), Tenant(name="Beta", slug="beta")
@@ -41,6 +50,9 @@ def app(tmp_path, monkeypatch):
         db.session.commit()
     with app.app_context():
         yield app
+        if not dburl.startswith("sqlite"):                                             # liberta as ligações para o teste seguinte poder recriar o esquema
+            db.session.remove()
+            db.engine.dispose()
 
 
 def _fresh_g():

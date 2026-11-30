@@ -150,21 +150,32 @@ def linux_patch(t, p: dict) -> dict:
     return {"status": "succeeded" if ok else "failed", "installed_version": after, "previous_version": before, "reboot_pending": False, "output": out}
 
 
-def linux_validate(t, p: dict) -> dict:
+def validate_token(p: dict) -> str:
+    sw_name = str(p.get("software") or "")
+    return re.sub(r"[^a-z0-9._+-]", "", (sw_name.lower().split(" ")[0] if sw_name else ""))
+
+
+def validate_script(p: dict, with_version: bool = False) -> str:
+    """Script de validação Linux (portas, idade dos processos, software); ``with_version`` acrescenta a versão do pacote do patch (secção @@ver)."""
+    import shlex
+    pkg = str((p.get("patch") or {}).get("package") or "")
+    token = validate_token(p)
+    ver = ""
+    if with_version and pkg and SAFE_PKG.match(pkg):
+        q = shlex.quote(pkg)
+        ver = f"echo '@@ver'; (dpkg-query -W -f='${{Version}}' {q} 2>/dev/null || rpm -q --qf '%{{VERSION}}-%{{RELEASE}}' {q} 2>/dev/null) | grep -v 'not installed'; echo\n"
+    return (ver + "echo '@@ports'; (ss -Hltn 2>/dev/null | awk '{n=split($4,a,\":\"); print a[n]}' | sort -un) || true\n"
+            "echo '@@ages'; " + (f"ps -eo etimes=,comm= | grep -i -F -- {shlex.quote(token)} | awk '{{print $1}}' || true\n" if token else "true\n") +
+            "echo '@@sw'; " + ("dpkg-query -W -f='${Package}\\t${Version}\\n' 2>/dev/null || rpm -qa --qf '%{NAME}\\t%{VERSION}-%{RELEASE}\\n' 2>/dev/null\n" if token else "true\n") + "echo '@@end'\n")
+
+
+def validate_report(out: str, p: dict, ver: str) -> dict:
     from . import patches
-    from .native_exec import _Remote, _sections
-    rem = _Remote(t)
+    from .native_exec import _sections
     patch = p.get("patch") or {}
     pkg, fixed = str(patch.get("package") or ""), str(patch.get("version_fixed") or "")
-    sw_name = str(p.get("software") or "")
-    token = re.sub(r"[^a-z0-9._+-]", "", (sw_name.lower().split(" ")[0] if sw_name else ""))
-    mgr = _mgr(rem)
-    ver = _version(rem, mgr, pkg) if (pkg and SAFE_PKG.match(pkg) and mgr) else ""
-    script = ("echo '@@ports'; (ss -Hltn 2>/dev/null | awk '{n=split($4,a,\":\"); print a[n]}' | sort -un) || true\n"
-              "echo '@@ages'; " + (f"ps -eo etimes=,comm= | grep -i -F -- {rem.q(token)} | awk '{{print $1}}' || true\n" if token else "true\n") +
-              "echo '@@sw'; " + ("dpkg-query -W -f='${Package}\\t${Version}\\n' 2>/dev/null || rpm -qa --qf '%{NAME}\\t%{VERSION}-%{RELEASE}\\n' 2>/dev/null\n" if token else "true\n") + "echo '@@end'\n")
-    r = t.run(script, timeout=120)
-    s = _sections(r.out)
+    token = validate_token(p)
+    s = _sections(out)
     sw = []
     for line in s.get("sw", "").splitlines():
         if "\t" in line and token in line.split("\t")[0].lower():
@@ -176,6 +187,16 @@ def linux_validate(t, p: dict) -> dict:
     installed = (bool(ver) and patches.compare(ver, fixed) >= 0) if (pkg and fixed) else None
     return {"status": "succeeded", "checks": {"patch_installed": installed, "service_restarted": restarted}, "software": sw[:200],
             "ports_open": [x for x in s.get("ports", "").split() if x.isdigit()], "output": f"Validação por SSH sem agente: pacote {pkg or '—'} = {ver or 'não instalado'}"}
+
+
+def linux_validate(t, p: dict) -> dict:
+    from .native_exec import _Remote
+    rem = _Remote(t)
+    pkg = str((p.get("patch") or {}).get("package") or "")
+    mgr = _mgr(rem)
+    ver = _version(rem, mgr, pkg) if (pkg and SAFE_PKG.match(pkg) and mgr) else ""
+    r = t.run(validate_script(p), timeout=120)
+    return validate_report(r.out, p, ver)
 
 
 def linux_os_update(t, p: dict) -> dict:
@@ -377,6 +398,10 @@ def windows_validate(t, p: dict) -> dict:
             t.run(f'del /f /q "{ps}" "{out}"', timeout=30)
         except TransportError:
             pass
+    return windows_validate_report(data, kb)
+
+
+def windows_validate_report(data: dict, kb: str) -> dict:
     ports = data.get("ports") or []
     return {"status": "succeeded", "checks": {"patch_installed": data.get("patch_installed"), "service_restarted": None}, "software": [],
             "ports_open": ports if isinstance(ports, list) else [ports], "output": f"Validação por WMI sem agente: {kb or 'sem KB'} instalado = {data.get('patch_installed')}"}

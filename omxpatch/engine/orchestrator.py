@@ -51,6 +51,25 @@ def configured(tenant_id: int | None) -> list[str]:
     return [k for k in ("semaphore", "awx") if _connector(tenant_id, k) is not None]
 
 
+def _local_ok() -> bool:
+    """O ``ansible-playbook`` local existe E executa (não está partido)."""
+    try:
+        from . import ansible_doctor
+        d = ansible_doctor.diagnose()
+        return bool(d.get("ok")) or d.get("reason") not in ("broken", "windows")
+    except Exception:  # noqa: BLE001 - nunca impede a escolha do motor
+        return True
+
+
+def missing_collections() -> list[str]:
+    """Coleções que o Ansible local não tem (o diagnóstico fica em cache 60 s)."""
+    try:
+        from . import ansible_doctor
+        return list(ansible_doctor.diagnose().get("missing_collections") or [])
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def engine_for(tenant_id: int | None) -> str:
     """Motor efetivo (nunca ``auto``)."""
     want = str(current_app.config.get("UPDATE_ENGINE") or "auto").lower()
@@ -62,7 +81,7 @@ def engine_for(tenant_id: int | None) -> str:
         cfg = configured(tenant_id)
         if cfg:
             return cfg[0]
-        return "ansible" if ansible_runner.available() else "native"
+        return "ansible" if (ansible_runner.available() and _local_ok()) else "native"
     if want == "ansible":
         return "ansible"
     return "native"

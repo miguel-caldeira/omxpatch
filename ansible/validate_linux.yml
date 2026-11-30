@@ -2,7 +2,7 @@
 # Validação em ciclo fechado (Linux, sem agente). Variáveis: software, patched_at_epoch, patch{package,version_fixed}.
 - name: OMXPatch — validar remediação (Linux)
   hosts: linux
-  become: true
+  become: "{{ omx_become | default(false) | bool }}"      # só leitura: não exige root
   gather_facts: true
   vars:
     software: ""
