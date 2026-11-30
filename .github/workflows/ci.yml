@@ -121,11 +121,14 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install --require-hashes -r requirements.lock && pip install pytest ansible-core PyYAML jmespath
       - name: Semaphore (binário da última versão oficial)
+        env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           set -euo pipefail
-          URL="$(curl -fsSL https://api.github.com/repos/semaphoreui/semaphore/releases/latest | python3 -c "import sys,json; print(next(a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('linux_amd64.tar.gz')))")"
-          echo "$URL"; mkdir -p /tmp/sem && curl -fsSL "$URL" | tar xz -C /tmp/sem
-          ls /tmp/sem; echo "OMX_SEMAPHORE_BIN=/tmp/sem/semaphore" >> "$GITHUB_ENV"
+          mkdir -p /tmp/sem /tmp/semdl
+          gh release download -R semaphoreui/semaphore --pattern '*linux_amd64.tar.gz' --dir /tmp/semdl
+          tar xzf /tmp/semdl/*linux_amd64.tar.gz -C /tmp/sem
+          ls /tmp/sem; /tmp/sem/semaphore version || true
+          echo "OMX_SEMAPHORE_BIN=/tmp/sem/semaphore" >> "$GITHUB_ENV"
       - run: python -m pytest -q tests/test_orchestrator_semaphore.py tests/test_orch_tasks.py tests/test_orchestrator_awx.py tests/test_orchestrator_page.py
 
   ui:                         # interface num navegador real (Chromium): páginas, menu e erros de JavaScript/CSP
