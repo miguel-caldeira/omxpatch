@@ -2,6 +2,16 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Em `releases/<versão>/` (com `SHA256SUMS`) fica **apenas a versão atual**; as anteriores são removidas a cada nova versão (`packaging/prune_old_versions.sh`) e continuam acessíveis no histórico do git.
 
+## 1.55.20261130 — Motor de atualizações: Ansible, Semaphore e AWX
+- **Toda a mecânica de updates dos ativos sem agente passa para um motor de playbooks** à escolha (*Administração → Motor de atualizações*): **Semaphore**, **AWX / AAP** ou **Ansible local**, com o motor nativo SSH/WMI só como último recurso. Inventário, descoberta de atualizações, simulação, patch (com scripts antes/depois), reversão, validação e atualização do SO.
+- **Um script por tarefa:** o OMXPatch compõe o script, os playbooks `exec_linux.yml`/`exec_windows.yml` levam-no ao equipamento (SSH, WinRM, WMI; become/SYSTEM) e o OMXPatch interpreta o resultado com os analisadores do agente — a lógica é igual em qualquer motor.
+- **Semaphore (testado a sério, binário compilado do código-fonte):** token da API; recursos temporários (chave, inventário, ambiente, template) criados e **apagados** em cada execução; segredos como segredos do ambiente, nunca no texto do inventário; espera pela saída completa; erros explícitos (token, URL, certificado, projeto, coleções, ligação, sudo).
+- **AWX / AAP (só contra um servidor simulado segundo a API v2 documentada):** credencial «Machine» e inventário temporários, *job template* persistente por playbook, projeto sincronizado do Git.
+- **Windows por Semaphore/AWX liga por WinRM** (o plugin WMI só existe no Ansible local). MSI/EXE por URL do fabricante com SHA-256 verificado no destino.
+- **Defeitos reais apanhados pelos testes:** versão sem quebra de linha a colar-se ao marcador seguinte; código de saída do gestor de pacotes lido depois de outro comando (falha apareceria como sucesso); corrida do Semaphore a marcar a tarefa como terminada antes de gravar a saída.
+- **CI:** novo job `orchestrator-real` (Semaphore real + Ansible real num Ubuntu real). 24 testes novos.
+- **Não validado:** AWX real; Windows por Semaphore/AWX/WinRM em Windows real; Kerberos/AD.
+
 ## 1.54.20261129 — Validação em sistemas reais, simulação sem agente, reversão, scripts, chaves SSH e relatórios
 - **CI com sistemas operativos reais:** contentores Ubuntu 24.04, Debian 12 e Fedora 40 com `sshd` real (inventário, descoberta, simulação, **instalação a sério**, validação, reversão) e um **Windows Server 2025** real (WMI/DCOM + SMB: autenticação, inventário, Windows Update, simulação, tarefa SYSTEM). Primeira evidência real do acesso sem agente; só o runner Windows contra si próprio, sem instalar KB.
 - **Defeitos reais apanhados por esses testes:** `lab-check` no Windows rebentava na limpeza do diretório temporário e na consola cp1252 (sem imprimir o relatório); um *stub* duplicado no agente **anulava** o novo executor de reversão (apanhado pelo ruff).

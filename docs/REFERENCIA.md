@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.54.20261129
+# Referência técnica — OMXPatch 1.55.20261130
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
