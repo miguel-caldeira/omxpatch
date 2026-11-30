@@ -126,7 +126,9 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/sem /tmp/semdl
           gh release download -R semaphoreui/semaphore --pattern '*linux_amd64.tar.gz' --dir /tmp/semdl
-          tar xzf /tmp/semdl/*linux_amd64.tar.gz -C /tmp/sem
+          ls -la /tmp/semdl
+          F="$(ls /tmp/semdl/*community*linux_amd64.tar.gz 2>/dev/null | head -1)"; [ -n "$F" ] || F="$(ls /tmp/semdl/*linux_amd64.tar.gz | head -1)"
+          tar xzf "$F" -C /tmp/sem
           ls /tmp/sem; /tmp/sem/semaphore version || true
           echo "OMX_SEMAPHORE_BIN=/tmp/sem/semaphore" >> "$GITHUB_ENV"
       - run: python -m pytest -q tests/test_orchestrator_semaphore.py tests/test_orch_tasks.py tests/test_orchestrator_awx.py tests/test_orchestrator_page.py
