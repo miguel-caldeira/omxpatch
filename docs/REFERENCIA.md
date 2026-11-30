@@ -108,6 +108,10 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `AGENT_TASK_TIMEOUT_MINUTES` | `[agents] task_timeout_minutes` | `120` |
 | `AGENT_PACKAGE_DIR` | `[agents] package_dir` | (vazio) |
 | `BANDWIDTH_DEFAULT_KBPS` | `[server] bandwidth_default_kbps` | `0` |
+| `UPDATE_ENGINE` | `[server] update_engine` | `auto` |
+| `ORCH_REPO_URL` | `[server] orch_repo_url` | `https://github.com/miguel-caldeira/omxpatch.git` |
+| `ORCH_REPO_BRANCH` | `[server] orch_repo_branch` | `main` |
+| `ORCH_PLAYBOOK_DIR` | `[server] orch_playbook_dir` | `ansible` |
 | `ANSIBLE_ENABLED` | `[ansible] enabled` | sim |
 | `ANSIBLE_PLAYBOOK` | `[ansible] playbook` | `ansible-playbook` |
 | `ANSIBLE_DIR` | `[ansible] dir` | (vazio) |
@@ -389,6 +393,10 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | main | `/signals` | GET | qualquer utilizador autenticado |
 | main | `/signals/import` | POST | admin/user |
 | main | `/assets/<int:asset_id>/isolate` | POST | admin/user |
+| orchestrator_page | `/orchestrator` | GET | admin |
+| orchestrator_page | `/orchestrator/engine` | POST | admin |
+| orchestrator_page | `/orchestrator/<kind>/save` | POST | admin |
+| orchestrator_page | `/orchestrator/<kind>/test` | POST | admin |
 | patching | `/patches` | GET | qualquer utilizador autenticado |
 | patching | `/patches/new` | GET,POST | admin/user |
 | patching | `/patches/<int:patch_id>` | GET | qualquer utilizador autenticado |
