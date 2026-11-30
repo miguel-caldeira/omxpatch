@@ -1,0 +1,24 @@
+---
+# Executa UM script do OMXPatch no equipamento (Linux/macOS) e devolve rc + saída. É o «executor» de toda a mecânica de updates:
+# inventário, descoberta, simulação, patch e reversão. A lógica vive no OMXPatch (scripts e analisadores testados); aqui só há ligação,
+# privilégios (become) e tempo-limite — por isso corre igual em Ansible local, Semaphore e AWX.
+# Variáveis: omx_script (texto do script), omx_timeout (segundos).
+- name: OMXPatch — executar script (Linux/macOS)
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Executar o script
+      ansible.builtin.shell: "{{ omx_script }}"
+      args:
+        executable: /bin/sh
+      register: omx_r
+      failed_when: false
+      changed_when: false
+      timeout: "{{ omx_timeout | default(1800) | int }}"
+
+    - name: Resultado
+      ansible.builtin.debug:
+        msg: >-
+          OMXPATCH_RESULT={{ {'status': 'succeeded', 'rc': omx_r.rc | default(-1), 'out_b64': (omx_r.stdout | default('')) | b64encode,
+          'err_b64': (omx_r.stderr | default(omx_r.msg | default(''))) | b64encode} | to_json }}

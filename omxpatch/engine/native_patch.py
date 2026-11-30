@@ -538,7 +538,6 @@ $o | ConvertTo-Json -Compress | Out-File -Encoding utf8 '@@OUT@@'
 
 def windows_simulate(t, p: dict) -> dict:
     """Pré-voo por WMI, sem agente: administrador, espaço em C:, reinício pendente, KB já instalado e serviço Windows Update."""
-    inst = str(p.get("installer") or "wua").lower()
     pkg = str(p.get("package") or "")
     kb = pkg.upper() if KB_RE.match(pkg) else ""
     ident = uuid.uuid4().hex[:10]
@@ -555,6 +554,14 @@ def windows_simulate(t, p: dict) -> dict:
             t.run(f'del /f /q "{ps}" "{out}"', timeout=30)
         except TransportError:
             pass
+    return windows_sim_report(d, p)
+
+
+def windows_sim_report(d: dict, p: dict) -> dict:
+    """Interpreta a recolha do pré-voo Windows (admin, disco, reinício, KB, serviço) nas verificações da simulação."""
+    inst = str(p.get("installer") or "wua").lower()
+    pkg = str(p.get("package") or "")
+    kb = pkg.upper() if KB_RE.match(pkg) else ""
     pred: dict = {"installer": inst, "version_before": None, "version_after": p.get("version_fixed") or None}
     checks = [_chk("privileges", "Privilégios de administrador", "ok" if d.get("admin") else "block", "" if d.get("admin") else "A conta não é administrador local: não consegue instalar")]
     if kb and d.get("kb_installed"):

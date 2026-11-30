@@ -177,7 +177,9 @@ def run_local_playbook(playbook: str, inventory: dict, extra_vars: dict | None =
 
 def run_task(task: Task) -> dict:
     """Executa uma tarefa em modo sem agente. Devolve o relatório normalizado (como o enviado por um agente)."""
-    from . import ansible_engine, native_exec
+    from . import ansible_engine, native_exec, orch_tasks
+    if orch_tasks.supports(task):                                  # Ansible local / Semaphore / AWX: um script por tarefa, interpretado pelo OMXPatch
+        return orch_tasks.run(task)
     if task.type in native_exec.NATIVE_TYPES:                     # inventário: SSH/WMI nativos, sem Ansible
         return native_exec.run(task)
     from . import native_net, native_patch

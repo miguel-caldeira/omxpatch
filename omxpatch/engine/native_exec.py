@@ -233,24 +233,29 @@ class _Remote:
 
 def _update_scan(task: Task, t, kind: str) -> dict:
     """Descobre as atualizações pendentes e grava-as em «Atualizações» (como o agente faria)."""
-    import time
-
-    from ..models import Tenant
-    from . import updates
     try:
         items, src, note = collect_updates(t, kind)
     except RuntimeError as exc:
         return {"status": "failed", "output": str(exc)}
+    return ingest_scan(task, items, src, f"Descoberta por {kind.upper()} sem agente: {note}")
+
+
+def ingest_scan(task: Task, items: list, src: str, note: str) -> dict:
+    """Grava a descoberta de atualizações de um ativo sem agente (qualquer motor) e devolve o relatório da tarefa."""
+    import time
+
+    from ..models import Tenant
+    from . import updates
     for it in items:
         it["source"], it["installer"] = src, "ansible"                  # aplica-se pelo motor sem agente
         it.setdefault("package", it.get("name", ""))
-    scan = {"scan_id": f"native-{task.id}", "scanned_at": time.time(), "updates": items, "sources": {src: {"ok": True, "count": len(items)}}}
+    scan = {"scan_id": f"native-{task.id}-{int(time.time())}", "scanned_at": time.time(), "updates": items, "sources": {src: {"ok": True, "count": len(items)}}}
     tenant = db.session.get(Tenant, task.tenant_id)
     try:
         updates.ingest(tenant, None, task.asset, scan)
     except updates.ScanError as exc:
         return {"status": "failed", "output": f"A consola recusou a descoberta: {exc}"}
-    return {"status": "succeeded", "output": f"Descoberta por {kind.upper()} sem agente: {note}", "updates": len(items)}
+    return {"status": "succeeded", "output": note, "updates": len(items)}
 
 
 def _wua_scan(t):

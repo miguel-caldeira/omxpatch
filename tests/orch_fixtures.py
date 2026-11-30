@@ -85,3 +85,120 @@ HELLO = """---
     - ansible.builtin.debug:
         msg: 'OMXPATCH_RESULT={{ {"status": "succeeded", "who": inventory_hostname, "x": omx_x | default(""), "pw": (ansible_password | default("")) } | to_json }}'
 """
+
+
+# --------------------------------------------------------------------------- AWX simulado (API v2 documentada)
+
+AWX_STDOUT = ('PLAY [x] ***\n\nTASK [r] ***\nok: [asset7] => {\n    "msg": "OMXPATCH_RESULT={\\"status\\": \\"succeeded\\", \\"who\\": \\"asset7\\", \\"x\\": \\"ola\\"}"\n}\n\nPLAY RECAP ***\n')
+
+
+class FakeAWX:
+    def __init__(self):
+        self.calls, self.deleted, self.state = [], [], {"project_status": "successful", "job_status": ["running", "successful"], "has_org": True, "token": "tok"}
+        self.credentials, self.inventories, self.hosts, self.templates, self.launches = {}, {}, {}, {}, []
+        self._id = 100
+
+
+def awx_app(fake: FakeAWX):
+    from flask import Flask, jsonify, request
+    app = Flask("fake-awx")
+
+    def nid():
+        fake._id += 1
+        return fake._id
+
+    @app.before_request
+    def auth():
+        fake.calls.append((request.method, request.path))
+        if request.headers.get("Authorization") != f"Bearer {fake.state['token']}":
+            return jsonify({"detail": "Authentication credentials were not provided."}), 401
+
+    @app.get("/api/v2/me/")
+    def me():
+        return jsonify({"results": [{"username": "omxpatch"}]})
+
+    @app.get("/api/v2/organizations/")
+    def orgs():
+        return jsonify({"results": [{"id": 1, "name": request.args["name"]}] if fake.state["has_org"] else []})
+
+    @app.get("/api/v2/projects/")
+    def projects():
+        return jsonify({"results": [{"id": 5, "name": "OMXPatch", "scm_url": "x", "scm_branch": "main"}] if fake.state.get("project_exists") else []})
+
+    @app.post("/api/v2/projects/")
+    def project_new():
+        fake.state["project_exists"], fake.state["project_body"] = True, request.get_json()
+        return jsonify({"id": 5}), 201
+
+    @app.get("/api/v2/projects/<int:pid>/")
+    def project(pid):
+        return jsonify({"id": pid, "status": fake.state["project_status"]})
+
+    @app.get("/api/v2/credential_types/")
+    def ctypes():
+        return jsonify({"results": [{"id": 1, "name": "Machine"}]})
+
+    @app.post("/api/v2/credentials/")
+    def cred_new():
+        i = nid()
+        fake.credentials[i] = request.get_json()
+        return jsonify({"id": i}), 201
+
+    @app.post("/api/v2/inventories/")
+    def inv_new():
+        i = nid()
+        fake.inventories[i] = request.get_json()
+        fake.hosts[i] = []
+        return jsonify({"id": i}), 201
+
+    @app.post("/api/v2/inventories/<int:iid>/hosts/")
+    def host_new(iid):
+        fake.hosts[iid].append(request.get_json())
+        return jsonify({"id": nid()}), 201
+
+    @app.get("/api/v2/job_templates/")
+    def tpls():
+        n = request.args["name"]
+        return jsonify({"results": [dict(t, id=i) for i, t in fake.templates.items() if t["name"] == n]})
+
+    @app.post("/api/v2/job_templates/")
+    def tpl_new():
+        i = nid()
+        fake.templates[i] = request.get_json()
+        return jsonify({"id": i}), 201
+
+    @app.post("/api/v2/job_templates/<int:tid>/launch/")
+    def launch(tid):
+        fake.launches.append(dict(request.get_json(), template=tid))
+        fake.state["polls"] = 0
+        return jsonify({"job": 77, "status": "pending"}), 201
+
+    @app.get("/api/v2/jobs/<int:jid>/")
+    def job(jid):
+        seq = fake.state["job_status"]
+        st = seq[min(fake.state["polls"], len(seq) - 1)]
+        fake.state["polls"] += 1
+        return jsonify({"id": jid, "status": st})
+
+    @app.get("/api/v2/jobs/<int:jid>/stdout/")
+    def stdout(jid):
+        return AWX_STDOUT, 200, {"Content-Type": "text/plain"}
+
+    @app.delete("/api/v2/<kind>/<int:rid>/")
+    def delete(kind, rid):
+        fake.deleted.append((kind, rid))
+        return "", 204
+    return app
+
+
+@pytest.fixture
+def fake_awx():
+    from werkzeug.serving import make_server
+    import threading
+    fake = FakeAWX()
+    srv = make_server("127.0.0.1", free_port(), awx_app(fake))
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    fake.url = f"http://127.0.0.1:{srv.server_port}"
+    yield fake
+    srv.shutdown()

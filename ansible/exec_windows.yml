@@ -1,0 +1,22 @@
+---
+# Executa UM script PowerShell do OMXPatch no Windows e devolve rc + saída (ver exec_linux.yml). omx_system=true corre como SYSTEM
+# (necessário para instalar atualizações do Windows Update: o WUA recusa sessões remotas). Variáveis: omx_script, omx_timeout, omx_system.
+- name: OMXPatch — executar script (Windows)
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Executar o script
+      ansible.windows.win_shell: "{{ omx_script }}"
+      become: "{{ omx_system | default(false) | bool }}"
+      become_method: runas
+      become_user: SYSTEM
+      register: omx_r
+      failed_when: false
+      changed_when: false
+      timeout: "{{ omx_timeout | default(3600) | int }}"
+
+    - name: Resultado
+      ansible.builtin.debug:
+        msg: >-
+          OMXPATCH_RESULT={{ {'status': 'succeeded', 'rc': omx_r.rc | default(-1), 'out_b64': (omx_r.stdout | default('')) | b64encode,
+          'err_b64': (omx_r.stderr | default(omx_r.msg | default(''))) | b64encode} | to_json }}

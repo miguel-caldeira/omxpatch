@@ -236,8 +236,13 @@ class Semaphore:
                     return {"rc": 124, "output": f"Semaphore: tempo excedido ({timeout_min} min); a tarefa #{tid} foi parada.", "result": None}
                 time.sleep(self.poll)
                 st = self.api.call("GET", f"/api/project/{pid}/tasks/{tid}").get("status", st)
-            out = self.api.call("GET", f"/api/project/{pid}/tasks/{tid}/output") or []
-            text = "\n".join(x.get("output", "") for x in out if isinstance(x, dict))
+            text = ""
+            for _ in range(15):                    # o Semaphore marca a tarefa como terminada antes de gravar toda a saída: espera pelo resultado
+                out = self.api.call("GET", f"/api/project/{pid}/tasks/{tid}/output") or []
+                text = "\n".join(x.get("output", "") for x in out if isinstance(x, dict))
+                if "OMXPATCH_RESULT=" in text or st != "success" or "PLAY RECAP" in text:
+                    break
+                time.sleep(1)
             res = _result(0 if st == "success" else 2, text)
             res["output"] = f"[Semaphore · projeto {pid} · tarefa #{tid} · {st}]\n" + res["output"]
             return res

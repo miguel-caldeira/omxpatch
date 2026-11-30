@@ -196,7 +196,7 @@ def _ssh_args(opts: dict) -> str:
     return f"-o UserKnownHostsFile={kh}" + (" -o StrictHostKeyChecking=accept-new" if accept else "")
 
 
-def build_inventory(assets: list[Asset], transports: dict | None = None) -> dict:
+def build_inventory(assets: list[Asset], transports: dict | None = None, windows_transport_override: str | None = None) -> dict:
     from ..connectors import store
     from ..models import AnsibleCredential
     hosts: dict[str, dict] = {}
@@ -259,7 +259,10 @@ def build_inventory(assets: list[Asset], transports: dict | None = None) -> dict
             add(f"cyberark_{a.cyberark_role}", key)
         elif a.os_family:
             if a.os_family == "windows" and not via_agent:
-                v.update(_winrm_vars(winrm_opts, winrm_opts.get('_kind', ''), windows_transport(winrm_opts, explicit)))
+                tr = windows_transport(winrm_opts, explicit)
+                if windows_transport_override and tr == "wmi":              # Semaphore/AWX: o plugin WMI (impacket) não existe lá → WinRM padrão
+                    tr = windows_transport_override
+                v.update(_winrm_vars(winrm_opts, winrm_opts.get('_kind', ''), tr))
             add(a.os_family, key)
         if v.get("ansible_connection") == "omx_wmi" and winrm_opts.get("domain"):
             v["omx_domain"] = winrm_opts["domain"]
