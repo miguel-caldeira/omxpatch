@@ -668,3 +668,25 @@ A chave SSH apresentada por cada equipamento é **fixada** na primeira ligação
 ## 19.29 Relatórios
 
 Menu **Gestão de patches → Relatórios**: *Patches em falta por sistema* e *Conformidade por ativo* em **CSV** (separador «;», BOM UTF-8 para o Excel, fórmulas neutralizadas) e em página para **imprimir/guardar em PDF**. Com `REPORT_EMAIL_DAYS` > 0 o worker envia um **resumo por e-mail** (conformes, críticas/altas, ativos mais expostos) aos endereços da organização. O PDF é gerado pelo navegador; não há anexos nos e-mails.
+
+
+## 19.30 Motor de atualizações: Ansible, Semaphore e AWX
+
+Toda a mecânica de updates dos ativos **sem agente** — inventário, descoberta de atualizações, simulação, patch, reversão, validação e atualização do SO — corre agora num **motor de playbooks**, à escolha em *Administração → Motor de atualizações* (`UPDATE_ENGINE`):
+
+| Motor | Quando | Como executa |
+|---|---|---|
+| **Semaphore** | configurado e ativo (modo *automático*) | API REST (token): cria chave, inventário, ambiente e *template* temporários, lança a tarefa, espera e lê a saída; apaga tudo no fim |
+| **AWX / AAP** | configurado e ativo | API v2 (token OAuth2): inventário e credencial «Machine» temporários, *job template* persistente por playbook |
+| **Ansible local** | Ansible instalado no servidor | `ansible-playbook` no próprio servidor |
+| **Nativo SSH/WMI** | nenhum dos anteriores, ou escolhido | o motor próprio do OMXPatch (sem Ansible) |
+
+**Como funciona.** O OMXPatch compõe **um script por tarefa**; o playbook `exec_linux.yml`/`exec_windows.yml` leva-o ao equipamento pela ligação do Ansible (SSH, WinRM, WMI) com *become*/SYSTEM e devolve `rc` + saída; o OMXPatch interpreta com os mesmos analisadores do agente. A lógica é igual em qualquer motor; o Semaphore/AWX tratam da ligação, dos privilégios, do registo e do **histórico** (cada execução fica no Semaphore/AWX com o texto «OMXPatch — tarefa N»). Os playbooks são os da pasta `ansible/` — o Semaphore/AWX clonam o repositório Git indicado (`ORCH_REPO_URL`, ramo e pasta configuráveis).
+
+**Segredos.** Palavras-passe e chaves SSH **nunca** vão no texto do inventário: seguem como segredos do ambiente (Semaphore) ou como credencial (AWX) e são apagados após a execução. **Windows** por Semaphore/AWX liga por **WinRM** (o plugin WMI do OMXPatch só existe no Ansible local).
+
+**Erros explícitos.** Token recusado, URL errado, certificado, projeto/organização em falta, repositório que não sincroniza, coleções em falta, sem ligação ao ativo, autenticação, sudo — cada um com a causa e o que fazer; um erro do motor nunca é silencioso nem faz o patch «passar». O que os playbooks não cobrem (macOS; MSI/EXE só no repositório local, sem URL HTTPS do fabricante e SHA-256) cai no motor nativo, com a razão no resultado.
+
+**Pré-requisitos.** Semaphore/AWX com `ansible-core` e as coleções `ansible.windows` e `community.general` (as imagens oficiais incluem-nas; senão ative «coleções já instaladas» depois de as instalar), acesso de rede ao repositório e aos ativos, e — se correrem no mesmo servidor do OMXPatch — `[security] allow_loopback_outbound = true`.
+
+**Validado.** O Semaphore foi testado **a sério** (versão compilada do código-fonte): criação de recursos, tarefa, segredos, leitura do resultado e limpeza; as tarefas de inventário, descoberta e simulação correram em Ubuntu real pelo Ansible local e pelo Semaphore; patch, scripts antes/depois e reversão correram com o Ansible real e um gestor de pacotes simulado. **Não validado:** o **AWX** (testado contra um servidor simulado segundo a API v2 documentada), o **Windows** por Semaphore/AWX/WinRM (scripts e interpretação testados, sem execução em Windows real por este caminho) e o *Active Directory*/Kerberos.

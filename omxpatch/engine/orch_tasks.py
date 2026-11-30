@@ -261,7 +261,7 @@ def _exec(task, script: str, system: bool = False, timeout: int = 1800) -> tuple
     extra = {"omx_script": script, "omx_timeout": timeout}
     if a.os_family == "windows":
         extra["omx_system"] = bool(system)
-    inv = ansible_engine.build_inventory([a], windows_transport_override=("winrm" if eng in ("semaphore", "awx") else None))
+    inv = ansible_engine.build_inventory([a], windows_transport_override=orchestrator.windows_override(task.tenant_id))
     res = ansible_runner.run_playbook(pb, inv, extra, limit=f"asset{a.id}", timeout_minutes=max(5, timeout // 60 + 5), tenant_id=task.tenant_id, task_id=task.id)
     if res.get("engine_error"):
         return None, res["output"]

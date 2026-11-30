@@ -77,6 +77,11 @@ CATALOG: dict[str, tuple] = {
     "REPORT_EMAIL_DAYS": ("Resumo de patching por e-mail (dias; 0 = desligado)", "Patching", "int", 0, 90, True, "Enviado para os e-mails da organização (SMTP configurado)."),
     "CATALOG_ENABLED": ("Catálogo de terceiros sincronizado dos fabricantes", "Patching", "bool", None, None, True, "Chrome, Edge, Firefox, Node.js, 7-Zip, Notepad++, Git: última versão lida do site do fabricante."),
     "CATALOG_SYNC_HOURS": ("Sincronização do catálogo (h)", "Patching", "int", 1, 168, True, ""),
+    "UPDATE_ENGINE": ("Motor dos updates", "Patching", "choice", None, ("auto", "ansible", "semaphore", "awx", "native"), True,
+                      "auto = Semaphore/AWX configurados → Ansible local → nativo SSH/WMI. Em Administração → Motor de atualizações."),
+    "ORCH_REPO_URL": ("Repositório Git dos playbooks (Semaphore/AWX)", "Patching", "str", "giturl", None, True, "Repositório com a pasta ansible/ do OMXPatch (https, ssh ou file://)."),
+    "ORCH_REPO_BRANCH": ("Ramo do repositório dos playbooks", "Patching", "str", "branch", None, True, ""),
+    "ORCH_PLAYBOOK_DIR": ("Pasta dos playbooks no repositório", "Patching", "str", "dir", None, True, "Por omissão «ansible»."),
     "AGENT_BASE_URL": ("URL do servidor de agentes", "Agentes", "str", "url", None, True, "Vazio = automático (nome do certificado + porta). Usado nos scripts de instalação."),
     "AGENT_SERVER_URLS": ("Endereços alternativos publicados aos agentes", "Agentes", "str", "urls", None, True, "URL https separados por vírgula; os agentes adotam-nos sozinhos (só com a impressão digital fixada)."),
     "AGENT_SERVER_IP": ("IP do servidor de agentes", "Agentes", "str", "ips", None, True, "Entra no certificado (SAN) e no ficheiro hosts dos agentes."),
@@ -110,6 +115,12 @@ def _check_str(rule: str, v: str) -> str:
         return "" if re.fullmatch(r"https?://([A-Za-z0-9.\-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?", v) else "use https://nome-ou-ip[:porta], sem caminho"
     if rule == "urls":
         return "" if all(re.fullmatch(r"https://([A-Za-z0-9.\-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?", u.strip()) for u in v.split(",") if u.strip()) else "use URL https separados por vírgula"
+    if rule == "giturl":
+        return "" if re.fullmatch(r"(https://|ssh://|git@|file:///)[^\s'\"`$;|&<>]{3,300}", v) else "use https://…, ssh://…, git@… ou file:///…"
+    if rule == "branch":
+        return "" if re.fullmatch(r"[A-Za-z0-9._/\-]{1,100}", v) else "nome de ramo inválido"
+    if rule == "dir":
+        return "" if re.fullmatch(r"[A-Za-z0-9._/\-]{0,100}", v) and ".." not in v else "pasta inválida"
     if rule == "ips":
         try:
             for ip in v.split(","):

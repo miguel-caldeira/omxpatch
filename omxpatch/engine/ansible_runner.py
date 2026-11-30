@@ -176,17 +176,21 @@ def run_local_playbook(playbook: str, inventory: dict, extra_vars: dict | None =
 
 
 def run_task(task: Task) -> dict:
-    """Executa uma tarefa em modo sem agente. Devolve o relatório normalizado (como o enviado por um agente)."""
-    from . import ansible_engine, native_exec, orch_tasks
-    if orch_tasks.supports(task):                                  # Ansible local / Semaphore / AWX: um script por tarefa, interpretado pelo OMXPatch
+    """Executa uma tarefa em modo sem agente. Devolve o relatório normalizado (como o enviado por um agente).
+
+    Com um motor de playbooks (Ansible local, Semaphore ou AWX — ``UPDATE_ENGINE``) é ele que executa inventário, descoberta, simulação, patch, reversão,
+    validação e atualização do SO. O motor nativo SSH/WMI só trata o que os playbooks não cobrem (e diz porquê no resultado)."""
+    from . import ansible_engine, native_exec, orch_tasks, orchestrator
+    if orch_tasks.supports(task):                                  # um script por tarefa, interpretado pelo OMXPatch
         return orch_tasks.run(task)
-    if task.type in native_exec.NATIVE_TYPES:                     # inventário: SSH/WMI nativos, sem Ansible
-        return native_exec.run(task)
+    use_pb = orchestrator.uses_playbooks(task.tenant_id)
     from . import native_net, native_patch
-    if native_net.supports(task):                                  # firewalls/rede: SSH por omissão (recolha, configuração e upgrade)
-        return native_net.run(task)
-    if native_patch.supports(task):                               # aplicar, validar e atualizar: SSH/WMI nativos; o Ansible só cobre o resto
-        return native_patch.run(task)
+    if task.type in native_exec.NATIVE_TYPES or native_net.supports(task) or (native_patch.supports(task) and not (use_pb and task.type in ("validate", "os_update", "sw_update"))):
+        why = orch_tasks.why_not(task) if (use_pb and task.type in orch_tasks.TYPES) else ""
+        rep = native_exec.run(task) if task.type in native_exec.NATIVE_TYPES else native_net.run(task) if native_net.supports(task) else native_patch.run(task)
+        if why:
+            rep["output"] = f"[motor nativo SSH/WMI: {why}]\n" + str(rep.get("output", ""))
+        return rep
     pd = task.payload_data
     if task.type == "patch" and (pd.get("pre_script") or pd.get("post_script")):
         return {"status": "failed", "output": "Esta campanha tem scripts antes/depois, que só correm com agente ou por SSH/WMI nativos: este instalador/ativo usa o Ansible, por isso o patch NÃO foi aplicado."}
@@ -209,7 +213,7 @@ def run_task(task: Task) -> dict:
     problems = ansible_engine.connection_problems(asset)
     if problems:
         return {"status": "failed", "output": f"Não é possível ligar a {asset.name}: " + "; ".join(problems)}
-    res = run_playbook(pb, ansible_engine.build_inventory([asset]), payload, limit=f"asset{asset.id}", tenant_id=task.tenant_id, task_id=task.id)
+    res = run_playbook(pb, ansible_engine.build_inventory([asset], windows_transport_override=orchestrator.windows_override(task.tenant_id)), payload, limit=f"asset{asset.id}", tenant_id=task.tenant_id, task_id=task.id)
     data = res["result"] or {}
     status = data.get("status") or ("succeeded" if res["rc"] == 0 else "failed")
     return {**data, "status": status, "exit_code": res["rc"], "output": res["output"]}

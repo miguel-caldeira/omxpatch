@@ -451,7 +451,8 @@ def _run_once(task: Task, pb: str, transport: str | None) -> dict:
     extra = {k: v for k, v in p.items() if k not in ("op", "requested_by", "after", "transport")}
     extra["omx_mode"] = p.get("mode", "assess")
     extra["task_id"] = task.id
-    inv = build_inventory([task.asset], {task.asset_id: transport} if transport else None)
+    from . import orchestrator
+    inv = build_inventory([task.asset], {task.asset_id: transport} if transport else None, windows_transport_override=orchestrator.windows_override(task.tenant_id))
     return ansible_runner.run_playbook(pb, inv, extra, limit=f"asset{task.asset_id}", timeout_minutes=240 if task.type == "cyb_upgrade" else None, tenant_id=task.tenant_id, task_id=task.id)
 
 

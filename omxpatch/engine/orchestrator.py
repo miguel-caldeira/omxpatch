@@ -68,6 +68,11 @@ def engine_for(tenant_id: int | None) -> str:
     return "native"
 
 
+def windows_override(tenant_id: int | None) -> str | None:
+    """Semaphore/AWX não têm o plugin WMI do OMXPatch (impacket): o Windows liga por WinRM, o padrão desses motores."""
+    return "winrm" if engine_for(tenant_id) in ("semaphore", "awx") else None
+
+
 def uses_playbooks(tenant_id: int | None) -> bool:
     return engine_for(tenant_id) != "native"
 

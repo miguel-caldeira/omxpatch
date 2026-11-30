@@ -36,7 +36,8 @@
     {{ dd('Remediação', [(url_for('secops.controls_list'), 'Controlos', true, 'control' in ep), (url_for('ansible_ops.index'), 'Motor Ansible', true, ep.startswith('ansible_ops.')),
                          (url_for('secops.autonomous_page'), 'Autónomo', true, 'autonomous' in ep)]) }}
     {{ dd('Validação', [(url_for('secops.validations'), 'Validação', true, 'validation' in ep), (url_for('secops.simulations'), 'Simulação', true, 'simulation' in ep)]) }}
-    {{ dd('Administração', [(url_for('admin.integrations'), 'Integrações', adm, ep.startswith('admin.integration') or ep.startswith('admin.omxvuln')),
+    {{ dd('Administração', [(url_for('orch.page'), 'Motor de atualizações', adm, ep.startswith('orch.')),
+                            (url_for('admin.integrations'), 'Integrações', adm, ep.startswith('admin.integration') or ep.startswith('admin.omxvuln')),
                             (url_for('admin.users'), 'Utilizadores', adm, ep.startswith('admin.user')),
                             (url_for('admin.tenant_settings'), 'Organização', adm, ep in ('admin.tenant_settings', 'admin.audit_log')),
                             (url_for('admin.tenants'), 'Tenants', sup, ep in ('admin.tenants', 'admin.tenant_new')),

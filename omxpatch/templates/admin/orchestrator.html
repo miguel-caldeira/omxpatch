@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}{% block title %}Motor de atualizações{% endblock %}
+{% block content %}<h1>Motor de atualizações</h1>
+<p class="muted small">Quem executa os updates nos ativos <strong>sem agente</strong>: inventário, descoberta, simulação, patch, validação, reversão e atualização do SO. O OMXPatch compõe a tarefa e interpreta o resultado; o motor trata da ligação (SSH, WinRM…), dos privilégios e do histórico.</p>
+<div class="panel"><h2>Motor em uso: <span class="chip">{{ effective }}</span></h2>
+<form method="post" action="{{ url_for('orch.engine') }}" class="row">{{ csrf() }}
+<div><label for="val_UPDATE_ENGINE">Escolha</label><select id="val_UPDATE_ENGINE" name="val_UPDATE_ENGINE">{% for e in engines %}<option value="{{ e }}" {{ 'selected' if e == want }}>{{ {'auto': 'automático', 'ansible': 'Ansible local', 'semaphore': 'Semaphore', 'awx': 'AWX', 'native': 'nativo SSH/WMI'}[e] }}</option>{% endfor %}</select></div>
+<div><label for="val_ORCH_REPO_URL">Repositório Git dos playbooks</label><input id="val_ORCH_REPO_URL" name="val_ORCH_REPO_URL" value="{{ repo.ORCH_REPO_URL }}"></div>
+<div><label for="val_ORCH_REPO_BRANCH">Ramo</label><input id="val_ORCH_REPO_BRANCH" name="val_ORCH_REPO_BRANCH" value="{{ repo.ORCH_REPO_BRANCH }}"></div>
+<div><label for="val_ORCH_PLAYBOOK_DIR">Pasta</label><input id="val_ORCH_PLAYBOOK_DIR" name="val_ORCH_PLAYBOOK_DIR" value="{{ repo.ORCH_PLAYBOOK_DIR }}"></div>
+<div><label>&nbsp;</label><button class="btn">Gravar</button></div></form>
+<p class="small muted"><b>Automático:</b> Semaphore ou AWX se estiverem configurados e ativos; senão o Ansible local (se instalado); senão o motor nativo. Semaphore e AWX clonam o repositório acima — use a pasta <code>ansible/</code> do OMXPatch (a mesma que acompanha cada versão). Se o Semaphore/AWX correr no mesmo servidor (127.0.0.1), ative <code>[security] allow_loopback_outbound = true</code>.</p></div>
+{% for k, label in kinds.items() %}{% set c = rows[k] %}{% set o = opts[k] %}
+<div class="panel"><h2>{{ label }} {% if c %}<span class="muted small">{{ 'ativo' if c.enabled else 'desativado' }}{% if c.last_ok is not none %} · último teste {{ 'OK' if c.last_ok else 'falhou' }}{% endif %}</span>{% endif %}</h2>
+{% if c and c.last_detail %}<p class="small">{{ c.last_detail }}</p>{% endif %}
+<form method="post" action="{{ url_for('orch.save', kind=k) }}" class="row">{{ csrf() }}
+<div><label for="{{ k }}_url">URL</label><input id="{{ k }}_url" name="base_url" value="{{ c.base_url if c else '' }}" placeholder="https://{{ k }}.exemplo.pt"></div>
+<div><label for="{{ k }}_token">Token {{ '(vazio = manter)' if c }}</label><input id="{{ k }}_token" name="token" type="password" autocomplete="new-password"></div>
+{% if k == 'semaphore' %}<div><label for="{{ k }}_project">Projeto</label><input id="{{ k }}_project" name="project" value="{{ o.get('project', '') }}" placeholder="OMXPatch"></div>
+<div><label for="{{ k }}_key">Chave Git (id no Semaphore)</label><input id="{{ k }}_key" name="repo_key_id" type="number" min="0" value="{{ o.get('repo_key_id', '') }}"></div>
+{% else %}<div><label for="{{ k }}_org">Organização</label><input id="{{ k }}_org" name="organization" value="{{ o.get('organization', 'Default') }}"></div>
+<div><label for="{{ k }}_project">Projeto</label><input id="{{ k }}_project" name="project" value="{{ o.get('project', '') }}" placeholder="OMXPatch"></div>
+<div><label for="{{ k }}_scm">Credencial Git (id no AWX)</label><input id="{{ k }}_scm" name="scm_credential_id" type="number" min="0" value="{{ o.get('scm_credential_id', '') }}"></div>{% endif %}
+<div><label for="{{ k }}_repo">Repositório (opcional)</label><input id="{{ k }}_repo" name="repo_url" value="{{ o.get('repo_url', '') }}"></div>
+<div class="small"><label><input type="checkbox" name="enabled" {{ 'checked' if not c or c.enabled }}> ativo</label><br><label><input type="checkbox" name="verify_tls" {{ 'checked' if not c or c.verify_tls }}> validar certificado HTTPS</label><br><label><input type="checkbox" name="skip_galaxy_install" {{ 'checked' if o.get('skip_galaxy_install') }}> coleções já instaladas (sem Galaxy)</label></div>
+<div><label>&nbsp;</label><button class="btn">Guardar</button></div></form>
+{% if c %}<form method="post" action="{{ url_for('orch.test', kind=k) }}" class="inline">{{ csrf() }}<button class="btn sm sec">Testar ligação</button></form>{% endif %}</div>{% endfor %}
+<div class="panel"><h2>O que cada motor precisa</h2><ul class="small">
+<li><b>Semaphore:</b> token de API (Utilizador → Tokens), acesso para criar projeto/chaves/inventários, <code>ansible-core</code> com as coleções <code>ansible.windows</code> e <code>community.general</code> (a imagem oficial já as inclui). Os segredos seguem como segredos do ambiente, nunca no texto do inventário; os recursos temporários são apagados no fim.</li>
+<li><b>AWX:</b> token OAuth2 pessoal (escrita), organização existente, ambiente de execução com as mesmas coleções; as credenciais «Machine» e os inventários são temporários.</li>
+<li><b>Windows por Semaphore/AWX:</b> WinRM (HTTPS, porta 5986) na conta de administrador do ativo; o plugin WMI do OMXPatch só existe no Ansible local.</li></ul></div>{% endblock %}
