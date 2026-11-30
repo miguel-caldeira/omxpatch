@@ -91,6 +91,9 @@ DEFAULTS: dict[str, object] = {
     "AGENT_PACKAGE_DIR": "",          # vazio: <dados>/packages (repositório local de patches)
     "BANDWIDTH_DEFAULT_KBPS": 0,      # 0 = sem limite (por campanha pode ser limitado)
     # Ansible (articulação de toda a solução; também modo sem agente)
+    "UPDATE_ENGINE": "auto",          # motor dos updates: auto | ansible | semaphore | awx | native (auto: Semaphore/AWX configurados → Ansible local → nativo)
+    "ORCH_REPO_URL": "https://github.com/miguel-caldeira/omxpatch.git",   # repositório Git com os playbooks (Semaphore/AWX clonam-no)
+    "ORCH_REPO_BRANCH": "main", "ORCH_PLAYBOOK_DIR": "ansible",
     "ANSIBLE_ENABLED": True, "ANSIBLE_PLAYBOOK": "ansible-playbook",
     "ANSIBLE_DIR": "",                # vazio: pasta ansible/ do pacote
     "ANSIBLE_INVENTORY": "",          # vazio: inventário gerado a partir dos ativos sem agente

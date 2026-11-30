@@ -134,8 +134,15 @@ def _materialize_keys(inventory: dict, tmp: Path) -> dict:
 
 
 def run_playbook(playbook: str, inventory: dict, extra_vars: dict | None = None, limit: str = "",
-                 timeout_minutes: int | None = None, check: bool = False) -> dict:
-    """Executa ``ansible/<playbook>``; devolve {rc, output, result}."""
+                 timeout_minutes: int | None = None, check: bool = False, tenant_id: int | None = None, task_id: int | None = None) -> dict:
+    """Ponto único de execução: Ansible local, Semaphore ou AWX (``UPDATE_ENGINE``). Devolve {rc, output, result}."""
+    from . import orchestrator
+    return orchestrator.run_playbook(playbook, inventory, extra_vars, limit, timeout_minutes, check, tenant_id, task_id)
+
+
+def run_local_playbook(playbook: str, inventory: dict, extra_vars: dict | None = None, limit: str = "",
+                       timeout_minutes: int | None = None, check: bool = False) -> dict:
+    """Executa ``ansible/<playbook>`` com o ``ansible-playbook`` do servidor; devolve {rc, output, result}."""
     exe = binary()
     if not current_app.config["ANSIBLE_ENABLED"] or exe is None:
         raise AnsibleUnavailable("ansible-playbook não está instalado ou o Ansible está desativado ([ansible] enabled)")
@@ -200,7 +207,7 @@ def run_task(task: Task) -> dict:
     problems = ansible_engine.connection_problems(asset)
     if problems:
         return {"status": "failed", "output": f"Não é possível ligar a {asset.name}: " + "; ".join(problems)}
-    res = run_playbook(pb, ansible_engine.build_inventory([asset]), payload, limit=f"asset{asset.id}")
+    res = run_playbook(pb, ansible_engine.build_inventory([asset]), payload, limit=f"asset{asset.id}", tenant_id=task.tenant_id, task_id=task.id)
     data = res["result"] or {}
     status = data.get("status") or ("succeeded" if res["rc"] == 0 else "failed")
     return {**data, "status": status, "exit_code": res["rc"], "output": res["output"]}

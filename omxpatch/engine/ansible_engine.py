@@ -449,7 +449,7 @@ def _run_once(task: Task, pb: str, transport: str | None) -> dict:
     extra["omx_mode"] = p.get("mode", "assess")
     extra["task_id"] = task.id
     inv = build_inventory([task.asset], {task.asset_id: transport} if transport else None)
-    return ansible_runner.run_playbook(pb, inv, extra, limit=f"asset{task.asset_id}", timeout_minutes=240 if task.type == "cyb_upgrade" else None)
+    return ansible_runner.run_playbook(pb, inv, extra, limit=f"asset{task.asset_id}", timeout_minutes=240 if task.type == "cyb_upgrade" else None, tenant_id=task.tenant_id, task_id=task.id)
 
 
 def run_task(task: Task) -> dict:
