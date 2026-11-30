@@ -421,7 +421,7 @@ class ReplayTransport:
             if needle in c and f"o_{key}" in s:
                 rc = s.get(f"r_{key}", "0").strip()
                 return Result(int(rc) if rc.lstrip("-").isdigit() else 0, s[f"o_{key}"].encode())
-        if c.startswith("df -Pm"):
+        if "df -Pm" in c:                                                      # com sudo o comando chega com prefixo («sudo -n env … df -Pm /»)
             return Result(0, s.get("df", "").encode())
         if c.startswith("test -f /var/run/reboot-required"):
             return Result(0 if "yes" in s.get("reboot", "") else 1)

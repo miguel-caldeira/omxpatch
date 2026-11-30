@@ -243,3 +243,15 @@ def test_tasks_run_end_to_end_through_a_real_semaphore(app, tenant, semaphore):
         assert sim["status"] == "succeeded" and sim["predicted"]["version_before"], sim.get("output")
         scan = ansible_runner.run_task(_task(a, "update_scan"))
         assert scan["status"] == "succeeded" and "[via semaphore]" in scan["output"], scan.get("output")
+
+
+def test_replay_transport_understands_sudo_prefixed_commands():
+    """Fora de root os comandos chegam com «sudo -n env …»: a simulação tem de os reconhecer (defeito apanhado no CI, que corre sem root)."""
+    sec = {"uid": "1001", "tools": "apt-get\ndpkg", "ver": "1.2-3", "df": "Filesystem 1048576-blocks Used Available Capacity Mounted on\n/dev/sda1 100000 1000 50000 2% /",
+           "o_apt": "Inst bash [1.2-3] (1.2-4 Ubuntu [amd64])", "r_apt": "0", "reboot": "no"}
+    t = orch_tasks.ReplayTransport(sec)
+    assert t.run("id -u").out.strip() == "1001" and t.run("sudo -n true").rc == 0
+    assert "50000" in t.run("sudo -n df -Pm / 2>&1").out and "50000" in t.run("df -Pm / 2>&1").out
+    assert t.run("sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -s install --only-upgrade bash 2>&1").out.startswith("Inst bash")
+    assert t.run("sudo -n dpkg-query -W -f '${Version}' bash 2>&1").out.strip() == "1.2-3"
+    assert t.run("command -v apt-get").rc == 0 and t.run("command -v dnf").rc == 1
