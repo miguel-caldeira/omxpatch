@@ -20,6 +20,7 @@ if [ -n "$NEW" ] && [ "$CUR" != "$NEW" ]; then
   CUR="$("$PIP" show omxpatch | sed -n 's/^Version: //p')"
 fi
 [ -z "$NEW" ] || [ "$CUR" = "$NEW" ] || { echo "ERRO: a versão instalada continua $CUR (esperado $NEW)." >&2; exit 1; }
+"$PIP" install -q --no-index --find-links "$HERE/wheels" "psycopg[binary]" >/dev/null 2>&1 || true      # driver PostgreSQL (opcional)
 # Ansible (modo sem agente): diagnostica e, se não estiver pronto, instala-o (wheels e coleções do pacote, ou PyPI/Galaxy) e ativa-o
 # na configuração. Por omissão desde a 1.32; --no-ansible salta. Diagnóstico à mão: sudo /opt/omxpatch/venv/bin/omxpatch ansible-doctor
 if [ "${1:-}" != "--no-ansible" ] && [ -x "$APP/venv/bin/omxpatch" ]; then
@@ -37,4 +38,6 @@ if [ -d /run/systemd/system ]; then
 else
   echo "systemd indisponível: reinicie o serviço manualmente."
 fi
+echo "A verificar os pré-requisitos…"
+OMXPATCH_CONFIG="$ETC/omxpatch.toml" "$APP/venv/bin/omxpatch" prereq || echo "AVISO: faltam pré-requisitos (ver acima): sudo $APP/venv/bin/omxpatch prereq" >&2
 echo "OMXPatch atualizado: $OLD -> $CUR"

@@ -48,6 +48,11 @@ jobs:
           health() { for i in $(seq 1 90); do curl -ksf https://127.0.0.1:4434/healthz > /tmp/h.json 2>/dev/null && return 0; sleep 2; done; echo "consola não respondeu"; sudo journalctl -u omxpatch -n 60 --no-pager || true; return 1; }
           health; cat /tmp/h.json; grep -q "$VER" /tmp/h.json
           PY=/opt/omxpatch/venv/bin/python
+          # pré-requisitos carregados pelo instalador (Python, SSH/sshpass, Ansible e coleções, bibliotecas, curl, pasta de dados): falha se faltar algo
+          sudo env OMXPATCH_CONFIG=/etc/omxpatch/omxpatch.toml /opt/omxpatch/venv/bin/omxpatch prereq --strict-all
+          sudo systemctl is-active omxpatch omxpatch-worker
+          $PY -c "import psycopg; print('psycopg', psycopg.__version__)"
+          command -v sshpass curl openssl ssh
           sudo env OMXPATCH_CONFIG=/etc/omxpatch/omxpatch.toml $PY - <<'PYEOF'
           from omxpatch.app import create_app
           from omxpatch.extensions import db

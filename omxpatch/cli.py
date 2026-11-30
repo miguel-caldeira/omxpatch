@@ -491,6 +491,24 @@ def cmd_ansible_vars(args) -> int:
     return 0
 
 
+def cmd_prereq(args) -> int:
+    """Verifica os pré-requisitos desta instalação (Python, SSH/sshpass, Ansible e coleções, bibliotecas, driver da base de dados, pasta de dados)."""
+    import json as _json
+
+    from .engine import prereq
+    app = _app()
+    with app.app_context():
+        rows = prereq.checks(dict(app.config))
+    s = prereq.summary(rows)
+    if args.json:
+        print(_json.dumps({"summary": s, "checks": rows}, ensure_ascii=False, indent=1))
+    else:
+        print("Pré-requisitos do OMXPatch:\n" + prereq.report(rows))
+    if getattr(args, "strict_all", False):
+        return 1 if (s["critical_failed"] or s["recommended_failed"]) else 0
+    return 1 if (args.strict and s["critical_failed"]) else 0
+
+
 def cmd_reset_assets(args) -> int:
     """Reposição de fábrica dos dados de ativos (e mitigações) de uma organização — com cópia de segurança e confirmação expressa (--yes)."""
     from .engine import backup, factory_reset
@@ -636,6 +654,9 @@ def main(argv=None) -> int:
     sub.add_parser("initial-password").set_defaults(fn=cmd_initial_password)
     sub.add_parser("check").set_defaults(fn=cmd_check)
     sub.add_parser("status", help="diagnóstico: worker, Ansible e ativos sem agente").set_defaults(fn=cmd_status)
+    pq = sub.add_parser("prereq", help="verificar os pré-requisitos desta instalação"); pq.add_argument("--strict", action="store_true", help="código de saída 1 se faltar algum pré-requisito crítico")
+    pq.add_argument("--strict-all", action="store_true", help="código de saída 1 também se faltar algo recomendado (pacote completo)")
+    pq.add_argument("--json", action="store_true"); pq.set_defaults(fn=cmd_prereq)
     rs = sub.add_parser("reset-assets", help="repor de fábrica os dados de ativos e mitigações de uma organização"); rs.add_argument("--tenant", required=True, help="slug da organização")
     rs.add_argument("--yes", action="store_true", help="confirma (sem isto só mostra o que seria apagado)"); rs.add_argument("--ack-controls", action="store_true", help="aceita que as mitigações aplicadas em equipamentos não são revertidas")
     rs.add_argument("--no-backup", action="store_true", help="não cria a cópia de segurança (não recomendado)"); rs.set_defaults(fn=cmd_reset_assets)

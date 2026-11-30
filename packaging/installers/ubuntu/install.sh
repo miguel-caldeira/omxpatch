@@ -56,7 +56,7 @@ have_venv() { have_py && python3 -c 'import venv, ensurepip' 2>/dev/null; }
 if [ "$NO_APT" = 0 ] && command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   # Python, venv e pip (o Ubuntu Server traz o python3 mas não o python3-venv/pip)
-  if apt-get update -qq && apt-get install -y -qq python3 python3-venv python3-pip ca-certificates openssl openssh-client sshpass; then :; else
+  if apt-get update -qq && apt-get install -y -qq python3 python3-venv python3-pip ca-certificates openssl openssh-client sshpass curl; then :; else
     warn "apt indisponível ou incompleto."
   fi
 fi
@@ -83,6 +83,8 @@ if ! "$PIP" install -q --upgrade --no-index --find-links "$HERE/wheels" omxpatch
   "$PIP" install -q --upgrade --find-links "$HERE/wheels" omxpatch
 fi
 echo "Versão instalada agora: $("$PIP" show omxpatch | sed -n 's/^Version: //p')"
+# Driver PostgreSQL (opcional, para quem sair do SQLite): do pacote, sem rede
+"$PIP" install -q --no-index --find-links "$HERE/wheels" "psycopg[binary]" >/dev/null 2>&1 || echo "Nota: driver PostgreSQL (psycopg) não instalado; instale-o só se for usar PostgreSQL: sudo $APP/venv/bin/pip install 'psycopg[binary]'"
 step "Configuração"
 if [ ! -f "$ETC/omxpatch.toml" ]; then
   cat > "$ETC/omxpatch.toml" <<TOML
@@ -178,6 +180,9 @@ if [ "$FIREWALL" = 1 ] && command -v ufw >/dev/null && ufw status 2>/dev/null | 
   step "Firewall (ufw)"
   ufw allow "$PORT"/tcp comment 'OMXPatch consola' >/dev/null; ufw allow "$AGENT_PORT"/tcp comment 'OMXPatch agentes' >/dev/null
 fi
+
+step "Verificação dos pré-requisitos"
+OMXPATCH_CONFIG="$ETC/omxpatch.toml" "$APP/venv/bin/omxpatch" prereq ${OMXPATCH_STRICT_PREREQ:+--strict} || { warn "Faltam pré-requisitos críticos (ver acima). Repita depois de os instalar: sudo $APP/venv/bin/omxpatch prereq"; [ -n "${OMXPATCH_STRICT_PREREQ:-}" ] && exit 3; }
 
 step "Super-administrador inicial"
 if [ "$(id -u "$SVC_USER")" != 0 ]; then
