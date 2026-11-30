@@ -491,6 +491,44 @@ def cmd_ansible_vars(args) -> int:
     return 0
 
 
+def cmd_reset_assets(args) -> int:
+    """Reposição de fábrica dos dados de ativos (e mitigações) de uma organização — com cópia de segurança e confirmação expressa (--yes)."""
+    from .engine import backup, factory_reset
+    from .extensions import db
+    from .models import Tenant
+    from .security import audit
+    app = _app()
+    with app.app_context():
+        tenant = Tenant.query.filter_by(slug=args.tenant).first()
+        if tenant is None:
+            print(f"Organização «{args.tenant}» não existe.")
+            return 2
+        pv = factory_reset.preview(tenant)
+        print(f"Organização: {tenant.name} — {pv['total']} registo(s) de ativos seriam apagados:")
+        for k, n in sorted(pv["counts"].items()):
+            print(f"  {pv['labels'][k]:45s} {n}")
+        if pv["applied_controls"]:
+            print(f"ATENÇÃO: {pv['applied_controls']} mitigação(ões) aplicada(s) em equipamentos NÃO serão revertidas lá.")
+        if not args.yes:
+            print("Nada foi apagado. Repita com --yes para confirmar (é irreversível sem a cópia de segurança).")
+            return 1
+        if pv["applied_controls"] and not args.ack_controls:
+            print("Recusado: há mitigações aplicadas; confirme com --ack-controls depois de as reverter nos equipamentos.")
+            return 1
+        if not args.no_backup:
+            try:
+                res = backup.create(app, label="antes-da-reposicao")
+                print("Cópia de segurança:", res.get("file") or res.get("path"))
+            except Exception as exc:  # noqa: BLE001
+                print(f"Sem cópia de segurança ({exc}): nada foi apagado.")
+                return 1
+        out = factory_reset.reset(tenant)
+        audit("factory_reset_assets", f"CLI {tenant.name}: {out['total']} registos", tenant_id=tenant.id)
+        db.session.commit()
+        print(f"Reposição concluída: {out['total']} registo(s) apagado(s). Os agentes têm de ser inscritos de novo.")
+    return 0
+
+
 def cmd_lab_check(args) -> int:
     """Validação só de leitura em equipamentos reais (servidores, firewalls, OMXVuln): relatório Markdown/JSON."""
     import getpass
@@ -598,6 +636,9 @@ def main(argv=None) -> int:
     sub.add_parser("initial-password").set_defaults(fn=cmd_initial_password)
     sub.add_parser("check").set_defaults(fn=cmd_check)
     sub.add_parser("status", help="diagnóstico: worker, Ansible e ativos sem agente").set_defaults(fn=cmd_status)
+    rs = sub.add_parser("reset-assets", help="repor de fábrica os dados de ativos e mitigações de uma organização"); rs.add_argument("--tenant", required=True, help="slug da organização")
+    rs.add_argument("--yes", action="store_true", help="confirma (sem isto só mostra o que seria apagado)"); rs.add_argument("--ack-controls", action="store_true", help="aceita que as mitigações aplicadas em equipamentos não são revertidas")
+    rs.add_argument("--no-backup", action="store_true", help="não cria a cópia de segurança (não recomendado)"); rs.set_defaults(fn=cmd_reset_assets)
     lc = sub.add_parser("lab-check", help="validar em equipamentos reais (só leitura) e gerar relatório")
     lc.add_argument("--linux", action="append", metavar="UTIL[:SENHA]@HOST[:PORTA]", help="servidor Linux/macOS por SSH (repetível)")
     lc.add_argument("--windows", action="append", metavar="UTIL[:SENHA]@HOST", help="servidor Windows por WMI (repetível; use DOMINIO\\\\util)")

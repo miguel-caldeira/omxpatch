@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf with context %}{% block title %}Repor dados de ativos{% endblock %}
+{% block content %}<h1>Repor dados de ativos (factory default) — {{ t.name }}</h1>
+<div class="flash flash-danger"><b>Ação irreversível.</b> Apaga <b>todos os ativos desta organização e tudo o que deles deriva</b>: software, exposições, mitigações/controlos, tarefas, campanhas, planos, simulações, validações, descobertas e <b>agentes</b>. Mantém utilizadores, credenciais, definições, repositório de patches, inteligência de ameaças e a auditoria.</div>
+<div class="panel"><h2>O que será apagado ({{ pv.total }} registos)</h2>
+<table><tr><th>Tipo</th><th>Registos</th></tr>
+{% for k, n in pv.counts.items() %}<tr><td>{{ pv.labels[k] }}</td><td>{{ n }}</td></tr>{% else %}<tr><td colspan="2" class="muted">Não há dados de ativos para apagar.</td></tr>{% endfor %}</table>
+{% if pv.applied_controls %}<div class="flash flash-warning"><b>{{ pv.applied_controls }} mitigação(ões) já aplicada(s) em equipamentos</b> (firewalls, EDR…). Serão apagadas só desta base de dados: <b>não são revertidas nos equipamentos</b>. Reverta-as primeiro em <a href="{{ url_for('secops.controls_list') }}">Remediação → Controlos</a>.</div>{% endif %}</div>
+<div class="panel"><h2>Confirmar</h2>
+<form method="post" action="{{ url_for('freset.run') }}" class="row">{{ csrf() }}
+<div><label for="confirm_word">Escreva <code>{{ confirm }}</code></label><input id="confirm_word" name="confirm_word" autocomplete="off"></div>
+<div><label for="tenant_name">Nome da organização (<code>{{ t.name }}</code>)</label><input id="tenant_name" name="tenant_name" autocomplete="off"></div>
+<div class="small">{% if pv.applied_controls %}<label><input type="checkbox" name="ack_controls" value="1"> Percebo que as {{ pv.applied_controls }} mitigações aplicadas NÃO serão revertidas nos equipamentos</label><br>{% endif %}
+<label><input type="checkbox" name="skip_backup" value="1"> continuar sem cópia de segurança (não recomendado)</label></div>
+<div><label>&nbsp;</label><button class="btn danger" {{ 'disabled' if not pv.total }}>Apagar tudo e repor</button></div></form>
+<p class="small muted">É criada automaticamente uma <b>cópia de segurança completa</b> antes de apagar (repõe-se com <code>omxpatch restore</code>); se a cópia falhar, nada é apagado. Ativos vindos de conectores (OMXVuln, cloud) podem reaparecer na próxima sincronização.</p></div>{% endblock %}
