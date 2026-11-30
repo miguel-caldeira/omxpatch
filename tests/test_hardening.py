@@ -16,6 +16,7 @@ from omxpatch.extensions import db
 from omxpatch.models import Agent, Task, utcnow
 from omxpatch_agent import ed25519, trust, update
 from tests.test_flow import FakeAgent, enroll_token  # noqa: F401
+from tests.conftest import sqlite_only
 
 
 # ------------------------------------------------------------------ Ed25519 em Python puro
@@ -273,10 +274,11 @@ def test_invalid_agent_keys_and_per_agent_flood_are_limited(app, tenant, enroll_
 # ------------------------------------------------------------------ migrações versionadas, cópias e retenção
 
 
+@sqlite_only
 def test_versioned_migrations_apply_once_and_roll_back_failures(app, monkeypatch):
     from omxpatch import migrations
     st = migrations.status()
-    assert st["pending"] == [] and "0002_poll_indexes" in st["applied"] and st["latest"] == "0004_repair_agentless_connection"
+    assert st["pending"] == [] and "0002_poll_indexes" in st["applied"] and st["latest"] == "0005_widen_task_type"
     assert migrations.upgrade() == []                                               # idempotente
     calls = []
 
@@ -297,6 +299,7 @@ def test_versioned_migrations_apply_once_and_roll_back_failures(app, monkeypatch
     assert migrations.pending() == ["0004_boom"] and calls == ["ok"]
 
 
+@sqlite_only
 def test_migration_helpers_rename_and_drop_column(app):
     from omxpatch import migrations
     with db.engine.begin() as c:
@@ -307,6 +310,7 @@ def test_migration_helpers_rename_and_drop_column(app):
     assert cols == ["x"]
 
 
+@sqlite_only
 def test_backup_restore_roundtrip_and_prune(app, tenant, tmp_path):
     from omxpatch.engine import backup
     app.config.update(DATA_DIR=str(tmp_path), BACKUP_KEEP=2, BACKUP_DIR="")
@@ -368,6 +372,7 @@ def test_retention_deletes_only_old_records(app, tenant):
     assert Task.query.filter_by(status="queued").count() == 1
 
 
+@sqlite_only
 def test_backup_page_and_cli_helpers(app, tenant, tmp_path):
     from tests.conftest import login_as
     app.config.update(DATA_DIR=str(tmp_path), BACKUP_KEEP=3)

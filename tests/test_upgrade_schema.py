@@ -6,6 +6,7 @@ from sqlalchemy import text
 from omxpatch import migrations
 from omxpatch.extensions import db
 from omxpatch.models import Asset, Tenant
+from tests.conftest import sqlite_only
 
 NEW_COLUMNS = [("tenants", "share_telemetry"), ("tenants", "reboot_notice_min"), ("tenants", "report_schedule"), ("tenants", "report_last_sent"),
                ("assets", "fw_enforce"), ("campaigns", "deadline_at")]
@@ -16,6 +17,7 @@ def _cols(table):
     return [r[1] for r in db.session.execute(text(f"PRAGMA table_info({table})"))]
 
 
+@sqlite_only
 def test_old_schema_is_upgraded_keeping_data_and_repairing_assets(app, tenant):
     t = Tenant.query.filter_by(slug="alpha").one()
     flipped = Asset(tenant_id=t.id, uid="flip", name="flip", connection="agent", managed=True, ansible_user="ops", os_family="linux")   # estado deixado pelo defeito da 1.4x

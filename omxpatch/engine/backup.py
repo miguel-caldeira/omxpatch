@@ -49,6 +49,18 @@ def sqlite_copy(src: str, dest_dir, label: str) -> Path:
     return out
 
 
+def pg_dump_command(url, dest) -> tuple[list[str], dict]:
+    """``pg_dump`` com servidor/porta/utilizador/base explícitos (a URL do SQLAlchemy traz o sufixo do driver, «postgresql+psycopg://», que o
+    ``pg_dump`` não entende: ligava-se ao socket local por omissão) e a palavra-passe pelo ambiente, nunca na linha de comandos."""
+    argv = ["pg_dump", "--format=custom", "--file", str(dest), "--host", url.host or "localhost", "--port", str(url.port or 5432), "--dbname", str(url.database or "")]
+    if url.username:
+        argv += ["--username", url.username]
+    env = {**os.environ}
+    if url.password:
+        env["PGPASSWORD"] = url.password
+    return argv, env
+
+
 def create(app, label: str = "omxpatch") -> dict:
     cfg = app.config
     data = Path(cfg["DATA_DIR"])
@@ -62,8 +74,8 @@ def create(app, label: str = "omxpatch") -> dict:
             dump = sqlite_copy(db.engine.url.database, tmpd, "database")
             dump.rename(tmpd / "database.sqlite")
         elif engine == "postgresql" and shutil.which("pg_dump"):
-            r = subprocess.run(["pg_dump", "--format=custom", "--file", str(tmpd / "database.pgdump"), str(db.engine.url.render_as_string(hide_password=False))],  # nosec B603
-                               capture_output=True, text=True, timeout=3600, env={**os.environ})
+            argv, env = pg_dump_command(db.engine.url, tmpd / "database.pgdump")
+            r = subprocess.run(argv, capture_output=True, text=True, timeout=3600, env=env)  # nosec B603 - argumentos montados a partir da configuração
             if r.returncode:
                 raise RuntimeError("pg_dump falhou: " + r.stderr[-300:])
         else:

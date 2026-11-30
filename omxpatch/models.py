@@ -711,7 +711,7 @@ class Task(TimestampMixin, db.Model):
     __tablename__ = "tasks"
     id = db.Column(db.Integer, primary_key=True)
     tenant_id = db.Column(db.Integer, db.ForeignKey("tenants.id"), nullable=False, index=True)
-    type = db.Column(db.String(12), nullable=False)
+    type = db.Column(db.String(24), nullable=False)               # 24: «practice_rollback» (17) não cabia nos 12 de antes (o PostgreSQL recusa; o SQLite não notava)
     asset_id = db.Column(db.Integer, db.ForeignKey("assets.id"), nullable=False, index=True)
     campaign_id = db.Column(db.Integer, db.ForeignKey("campaigns.id"), nullable=True, index=True)
     patch_id = db.Column(db.Integer, db.ForeignKey("patches.id"), nullable=True)

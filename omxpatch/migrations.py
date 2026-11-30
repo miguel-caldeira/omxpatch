@@ -120,11 +120,19 @@ def _m0004_repair_agentless_connection(conn) -> None:
     conn.execute(text("UPDATE tasks SET mode = 'ansible' WHERE mode = 'agent' AND status = 'queued' AND asset_id IN :ids").bindparams(bindparam("ids", expanding=True)), {"ids": ids})
 
 
+def _m0005_widen_task_type(conn) -> None:
+    """``tasks.type`` passa de VARCHAR(12) a VARCHAR(24): tipos como «practice_apply» (14) e «practice_rollback» (17) não cabiam no PostgreSQL
+    (o SQLite ignora o tamanho, por isso o defeito só aparecia em PostgreSQL)."""
+    if conn.dialect.name == "postgresql":
+        conn.execute(text("ALTER TABLE tasks ALTER COLUMN type TYPE VARCHAR(24)"))
+
+
 MIGRATIONS: list[tuple[str, str, object]] = [
     ("0001_baseline", "Esquema inicial (colunas em falta acrescentadas automaticamente)", _m0001_baseline),
     ("0002_poll_indexes", "Índices para o contacto dos agentes", _m0002_poll_indexes),
     ("0003_repair_agentless_assets", "Ativos sem agente que o inventário tinha passado a «agent» voltam ao Ansible", _m0003_repair_agentless_assets),
     ("0004_repair_agentless_connection", "Ativos configurados para SSH/WMI e sem agente ativo voltam a «ansible» (simulação e painel)", _m0004_repair_agentless_connection),
+    ("0005_widen_task_type", "Tipo de tarefa até 24 caracteres (PostgreSQL recusava «practice_apply»/«practice_rollback»)", _m0005_widen_task_type),
 ]
 
 

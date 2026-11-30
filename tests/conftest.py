@@ -11,6 +11,11 @@ from omxpatch.extensions import db
 from omxpatch.models import Asset, AssetSoftware, CveIntel, Tenant, User, utcnow
 
 
+_TEST_DB = os.environ.get("OMX_TEST_DB_URL") or "sqlite"
+sqlite_only = pytest.mark.skipif(not _TEST_DB.startswith("sqlite"), reason="específico de SQLite (PRAGMA, sqlite_master, ficheiro .sqlite)")
+postgres_only = pytest.mark.skipif(not _TEST_DB.startswith("postgresql"), reason="só com OMX_TEST_DB_URL=postgresql+psycopg://…")
+
+
 @pytest.fixture(autouse=True)
 def _agent_dir(tmp_path, monkeypatch):
     """O agente nunca escreve em /etc/omxpatch-agent durante os testes (falharia sem root, p.ex. no CI)."""

@@ -44,7 +44,7 @@ def test_overview_consolidates_every_area(app, tenant, world):
     assert {c["key"] for c in o["compliance"]} >= {"nis2", "iso27001", "dora"} and all(0 <= c["pct"] <= 100 for c in o["compliance"])
     assert o["health"]["connectors"][0]["label"] == "OMXVuln" and "system" not in o["health"]                # sistema: só super-administrador
     su = User.query.filter_by(email="root@omx.example").one()
-    assert command_center.overview(app, tenant, su)["health"]["system"]["db"] == "sqlite"
+    assert command_center.overview(app, tenant, su)["health"]["system"]["db"] == db.engine.dialect.name
 
 
 def test_dashboard_renders_charts_and_quick_actions(app, world):
