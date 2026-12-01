@@ -1,4 +1,4 @@
-# Referência técnica — OMXPatch 1.56.20261130
+# Referência técnica — OMXPatch 1.56.20261201
 
 > Gerada automaticamente a partir do código (`python docs/tools/gen_reference.py`). Não editar à mão.
 
@@ -187,7 +187,9 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | `initial-password` | `omxpatch initial-password [-h]` |
 | `intel-sync` | `omxpatch intel-sync [-h]` |
 | `lab-check` | `omxpatch lab-check [-h] [--linux UTIL[:SENHA]@HOST[:PORTA]] [--windows UTIL[:SENHA]@HOST] [--firewall PLATAFORMA=https://HOST[:PORTA]@TOKEN] [--omxvuln https://HOST@TOKEN` |
+| `prereq` | `omxpatch prereq [-h] [--strict] [--strict-all] [--json]` |
 | `reset-admin` | `omxpatch reset-admin [-h] [--email EMAIL] [--reset-mfa]` |
+| `reset-assets` | `omxpatch reset-assets [-h] --tenant TENANT [--yes] [--ack-controls] [--no-backup]` |
 | `restore` | `omxpatch restore [-h] [--force] file` |
 | `serve` | `omxpatch serve [-h] [--host HOST] [--port PORT] [--agent-port AGENT_PORT] [--prefix PREFIX] [--no-worker] [--no-tls]` |
 | `signing` | `omxpatch signing [-h] {show,rotate}` |
@@ -360,6 +362,8 @@ Ordem de precedência: variável de ambiente `OMXPATCH_<NOME>` › `omxpatch.ove
 | catalog | `/catalog` | GET | qualquer utilizador autenticado |
 | catalog | `/catalog/sync` | POST | admin/user |
 | catalog | `/catalog/<int:pid>/toggle` | POST | admin |
+| factory_reset_page | `/settings/factory-reset` | GET | admin |
+| factory_reset_page | `/settings/factory-reset` | POST | admin |
 | flow | `/flow` | GET | qualquer utilizador autenticado |
 | flow | `/onboarding` | GET,POST | admin |
 | main | `/` | GET | qualquer utilizador autenticado |
