@@ -2,6 +2,11 @@
 
 A numeração é `1.<n>.<AAAAMMDD>`. Em `releases/<versão>/` (com `SHA256SUMS`) fica **apenas a versão atual**; as anteriores são removidas a cada nova versão (`packaging/prune_old_versions.sh`) e continuam acessíveis no histórico do git.
 
+## 1.58.20261201 — Patches yum/dnf: repetição após limpar metadados e causa provável do erro
+- **Patch em CentOS/RHEL (yum/dnf):** quando o descarregamento falha com *HTTP 404/403*, *«No more mirrors to try»* ou *repomd.xml* (metadados em cache desatualizados), o script **limpa a cache do repositório e repete a instalação uma vez** — antes a tarefa ficava «Falhou» mesmo quando bastava refrescar os metadados.
+- **Mensagem com a causa provável** (também no motor nativo SSH): se o erro persistir, a saída começa por «CAUSA PROVÁVEL» — o repositório do fabricante já não publica o pacote (típico de CentOS 7/EL7 e repositórios de terceiros em fim de vida, p.ex. MariaDB el7) — e indica o que fazer (`yum clean all && yum makecache`, corrigir o repositório em `/etc/yum.repos.d` ou rejeitar o patch). Mensagem própria para bloqueio do gestor de pacotes (`dpkg` lock).
+- Testes: repetição bem-sucedida após limpar a cache e 404 persistente com explicação; CI sem root (sudo falso nos testes) e teste de pré-requisitos independente de `paramiko`/`impacket`.
+
 ## 1.57.20261201 — Correção: todas as descobertas/inventários Linux falhavam com «No start of json char found»
 - **Executor Linux (`ansible/exec_linux.yml`) passa de `ansible.builtin.shell` para `ansible.builtin.raw`.** O módulo `shell` devolve JSON e o Ansible falha com *«Module result deserialization failed: No start of json char found»* quando o equipamento imprime texto antes do resultado (banner SSH, MOTD, `echo` no `.bashrc`/perfil, mensagens de PAM). Como inventário, descoberta, simulação, patch, reversão e atualização do SO passam todos por este executor, **falhavam todos** nesses equipamentos. O `raw` não precisa de Python no destino nem lê JSON; o script segue em base64 (sem problemas de aspas) e as secções `@@nome` da saída toleram ruído antes e depois.
 - Teste novo a garantir que o executor não depende do módulo `shell` nem de Python no destino.
