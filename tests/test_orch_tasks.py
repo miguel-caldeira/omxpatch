@@ -344,3 +344,11 @@ def test_windows_over_local_ansible_wmi_uses_the_validated_native_engine(app, te
 def test_sshpass_missing_is_explained(app):
     msg = orch_tasks._explain("to use the 'ssh' connection type with passwords or pkcs11_provider, you must install the sshpass program", 2)
     assert "sshpass" in msg and "apt-get install sshpass" in msg
+
+
+def test_exec_linux_playbook_is_python_and_json_independent():
+    """O executor Linux usa «raw» (sem Python no destino, sem JSON): banners/MOTD/perfis ruidosos não o fazem falhar
+    com «Module result deserialization failed: No start of json char found»."""
+    from pathlib import Path
+    pb = (Path(__file__).resolve().parent.parent / "ansible" / "exec_linux.yml").read_text()
+    assert "ansible.builtin.raw" in pb and "ansible.builtin.shell" not in pb and "b64encode" in pb
