@@ -354,3 +354,58 @@ def test_exec_linux_playbook_is_python_and_json_independent():
     from pathlib import Path
     pb = (Path(__file__).resolve().parent.parent / "ansible" / "exec_linux.yml").read_text()
     assert "ansible.builtin.raw" in pb and "ansible.builtin.shell" not in pb and "b64encode" in pb
+
+
+FAKE_YUM = """#!/bin/sh
+S="$OMX_STATE"
+case "$*" in
+  *clean*) touch "$S/cleaned"; exit 0 ;;
+  *upgrade*) pkg=""; for a in "$@"; do pkg="$a"; done
+    if [ "$PM_ALWAYS_404" = 1 ] || [ ! -f "$S/cleaned" ]; then
+      echo "https://repo.example/rpms/$pkg.rpm: [Errno 14] HTTPS Error 404 - Not Found"; echo "Error downloading packages: No more mirrors to try."; exit 1
+    fi
+    echo "3.0.13-4" > "$S/$pkg.ver"; echo "Updated $pkg" ;;
+esac
+"""
+FAKE_RPM = """#!/bin/sh
+for a in "$@"; do p="$a"; done
+[ -f "$OMX_STATE/$p.ver" ] && { printf '%s' "$(cat "$OMX_STATE/$p.ver")"; exit 0; }
+echo "package $p is not installed"; exit 1
+"""
+
+
+def _yum_only(fake_pm, monkeypatch):
+    """Um PATH onde só existem o yum/rpm falsos como gestores de pacotes (o apt-get real e o falso ficam de fora)."""
+    only = fake_pm.parent / "yumonly"
+    only.mkdir()
+    import shutil
+    extra = [os.path.dirname(w) for w in (shutil.which("ansible-playbook"), shutil.which("python3"), shutil.which("sshpass")) if w]
+    for d in ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] + extra:             # o ansible/python podem estar num venv fora destes diretórios
+        if os.path.isdir(d):
+            for n in os.listdir(d):
+                if n not in ("apt-get", "dnf", "zypper", "yum", "rpm", "dpkg-query") and not (only / n).exists():
+                    os.symlink(os.path.join(d, n), only / n)
+    for n, body in (("yum", FAKE_YUM), ("rpm", FAKE_RPM), ("shutdown", FAKE_SHUTDOWN)):
+        f = only / n
+        f.write_text(body)
+        f.chmod(f.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", str(only))
+    return only
+
+
+def test_yum_404_is_retried_once_after_cleaning_metadata(app, tenant, fake_pm, monkeypatch):
+    _yum_only(fake_pm, monkeypatch)
+    with app.app_context():
+        a = _linux(tenant, "real7", "10.9.9.7")
+        rep = ansible_runner.run_task(_task(a, "patch", {"package": "openssl", "installer": "yum"}))
+        assert rep["status"] == "succeeded" and rep["installed_version"] == "3.0.13-4", rep["output"]
+        assert "a limpar a cache e a repetir" in rep["output"] and (fake_pm / "cleaned").exists()
+
+
+def test_yum_404_that_persists_explains_the_probable_cause(app, tenant, fake_pm, monkeypatch):
+    _yum_only(fake_pm, monkeypatch)
+    monkeypatch.setenv("PM_ALWAYS_404", "1")
+    with app.app_context():
+        a = _linux(tenant, "real8", "10.9.9.8")
+        rep = ansible_runner.run_task(_task(a, "patch", {"package": "openssl", "installer": "yum"}))
+        assert rep["status"] == "failed" and "CAUSA PROVÁVEL" in rep["output"] and "yum clean all" in rep["output"]

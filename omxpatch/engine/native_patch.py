@@ -146,7 +146,7 @@ def linux_patch(t, p: dict) -> dict:
     note = _reboot(rem, p, ok, _reboot_needed(t))
     out = r.out[-8000:] + f"\n\nVersão: {before or '—'} → {after or '—'}" + note
     if not ok:
-        out = (f"Falhou ({mgr}, código {r.rc}). " if r.rc else "Pacote não ficou instalado. ") + out
+        out = (f"Falhou ({mgr}, código {r.rc}). " if r.rc else "Pacote não ficou instalado. ") + repo_hint(out) + out
     return {"status": "succeeded" if ok else "failed", "installed_version": after, "previous_version": before, "reboot_pending": False, "output": out}
 
 
@@ -639,3 +639,17 @@ def run(task: Task) -> dict:
         return {"status": "failed", "output": native_exec._explain(exc, kind)}
     except Exception as exc:  # noqa: BLE001
         return {"status": "failed", "output": f"Operação sem agente falhou ({kind.upper()}): {exc}"}
+
+
+def repo_hint(output: str) -> str:
+    """Causa provável quando o gestor de pacotes não consegue descarregar (repositório já não publica o pacote, metadados antigos,
+    repositório de um sistema em fim de vida). Evita que o administrador tenha de ler a saída inteira do yum/dnf/apt."""
+    o = output or ""
+    if re.search(r"HTTPS? Error 40[34]|No more mirrors to try|Cannot download|Failed to download|404\s+Not Found|repomd\.xml", o, re.I):
+        return ("CAUSA PROVÁVEL: o repositório do fabricante já não tem este pacote/versão (erro 404/403 ao descarregar) — o patch foi detetado com "
+                "metadados antigos ou o repositório foi retirado (ex.: CentOS 7/EL7 e repositórios de terceiros em fim de vida). "
+                "O que fazer: no equipamento, «yum clean all && yum makecache»; se o erro persistir, corrija/atualize o repositório (ficheiro em /etc/yum.repos.d) "
+                "ou rejeite este patch. ")
+    if re.search(r"Could not get lock|dpkg frontend lock|Unable to acquire the dpkg", o, re.I):
+        return "CAUSA PROVÁVEL: outro gestor de pacotes está a correr no equipamento (bloqueio). Volte a tentar quando terminar. "
+    return ""

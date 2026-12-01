@@ -138,7 +138,13 @@ echo '@@before'; ver {q}
 echo '@@install'
 case "$M" in
   apt-get) $SUDO apt-get update -q >/dev/null 2>&1; $SUDO apt-get install -y -q --only-upgrade {q} 2>&1 ;;
-  dnf|yum) $SUDO $M upgrade -y {q} 2>&1 ;;
+  dnf|yum)
+    _o=$($SUDO $M upgrade -y {q} 2>&1); _irc=$?; echo "$_o"
+    if [ $_irc -ne 0 ] && echo "$_o" | grep -qiE 'HTTPS? Error 40[34]|No more mirrors|Cannot download|repomd.xml'; then   # metadados em cache desatualizados: limpar e repetir uma vez
+      echo '--- OMXPatch: metadados do repositório desatualizados; a limpar a cache e a repetir uma vez ---'
+      $SUDO $M clean expire-cache >/dev/null 2>&1; $SUDO $M clean metadata >/dev/null 2>&1
+      $SUDO $M upgrade -y {q} 2>&1; _irc=$?
+    fi; (exit $_irc) ;;
   zypper) $SUDO zypper --non-interactive update {q} 2>&1 ;;
   *) echo "Nenhum gestor de pacotes suportado"; false ;;
 esac
@@ -628,7 +634,7 @@ def _linux_report(r: dict, post: bool, engine: str) -> dict:
     ok = irc == 0 and bool(after)
     out = s.get("install", "")[-8000:] + f"\n\nVersão: {before or '—'} → {after or '—'} [via {engine}]"
     if not ok:
-        out = (f"Falhou ({s.get('mgr', '').strip() or '?'}, código {irc}). " if irc else "Pacote não ficou instalado. ") + out
+        out = (f"Falhou ({s.get('mgr', '').strip() or '?'}, código {irc}). " if irc else "Pacote não ficou instalado. ") + native_patch.repo_hint(out) + out
     rep = {"status": "succeeded" if ok else "failed", "installed_version": after, "previous_version": before, "reboot_pending": "yes" in s.get("reboot", "") and "scheduled" not in s, "output": out}
     if post and "post_rc" in s:
         rep["post_script_ok"] = s["post_rc"].strip() == "0"
