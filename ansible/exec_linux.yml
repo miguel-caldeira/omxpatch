@@ -8,10 +8,11 @@
   become: "{{ omx_become | default(false) | bool }}"      # só com palavra-passe de sudo configurada; senão o script usa «sudo -n» onde precisa
   gather_facts: false
   tasks:
+    # «raw» em vez de «shell»: não precisa de Python no alvo nem interpreta a saída como JSON — o erro «Module result deserialization
+    # failed: No start of json char found» surge quando o perfil do shell/MOTD/banner imprime texto antes do resultado do módulo.
+    # O script segue em base64 (sem problemas de aspas) e as secções «@@nome» da saída toleram ruído antes/depois.
     - name: Executar o script
-      ansible.builtin.shell: "{{ omx_script }}"
-      args:
-        executable: /bin/sh
+      ansible.builtin.raw: "echo {{ omx_script | b64encode }} | base64 -d | /bin/sh"
       register: omx_r
       failed_when: false
       changed_when: false
