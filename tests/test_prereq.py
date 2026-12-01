@@ -27,7 +27,7 @@ def test_postgres_url_requires_its_driver(monkeypatch):
     monkeypatch.setattr(prereq, "_bin", lambda n: f"/usr/bin/{n}")
     monkeypatch.setattr(prereq, "_lib", lambda m: m != "psycopg")
     rows = _by(prereq.checks({"ANSIBLE_ENABLED": False, "DATA_DIR": "/tmp", "DATABASE_URL": "postgresql+psycopg://u@h/db"}))
-    assert not rows["db-driver"]["ok"] and rows["db-driver"]["level"] == prereq.CRITICAL and "psycopg[binary]" in rows["db-driver"]["fix"]
+    assert not rows["db-driver"]["ok"] and rows["db-driver"]["level"] == prereq.CRITICAL and "pip install psycopg" in rows["db-driver"]["fix"] and "libpq5" in rows["db-driver"]["fix"]
     assert "db-driver" not in _by(prereq.checks({"ANSIBLE_ENABLED": False, "DATA_DIR": "/tmp", "DATABASE_URL": "sqlite:////tmp/x.db"}))
 
 

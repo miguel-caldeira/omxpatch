@@ -47,12 +47,12 @@ def checks(cfg: dict | None = None) -> list[dict]:
                                  ("winrm", "pywinrm (Windows por WinRM, Semaphore/AWX)", RECOMMENDED, f"sudo {venv}/omxpatch ansible-doctor --fix"),
                                  ("requests_credssp", "requests-credssp (WinRM com CredSSP)", OPTIONAL, f"sudo {venv}/omxpatch ansible-doctor --fix"),
                                  ("jmespath", "jmespath (filtros dos playbooks)", RECOMMENDED, f"sudo {venv}/omxpatch ansible-doctor --fix"),
-                                 ("psycopg", "psycopg (PostgreSQL; só se usar PostgreSQL)", OPTIONAL, f"sudo {venv}/pip install 'psycopg[binary]'")):
+                                 ("psycopg", "psycopg (PostgreSQL; só se usar PostgreSQL)", OPTIONAL, f"sudo apt-get install libpq5 && sudo {venv}/pip install psycopg")):
         out.append(_row(f"lib:{mod}", label, lvl, _lib(mod), "instalado" if _lib(mod) else "em falta", fix))
     url = str(cfg.get("DATABASE_URL") or "")
     if url.startswith("postgresql"):
         drv = "psycopg" if "+psycopg2" not in url else "psycopg2"
-        out.append(_row("db-driver", f"Driver da base de dados ({drv})", CRITICAL, _lib(drv), url.split("://")[0], f"sudo {venv}/pip install 'psycopg[binary]'"))
+        out.append(_row("db-driver", f"Driver da base de dados ({drv})", CRITICAL, _lib(drv), url.split("://")[0], f"sudo apt-get install libpq5 && sudo {venv}/pip install psycopg"))
     for name, label, lvl, fix in (("ssh", "Cliente SSH (openssh-client)", lvl_ans, "sudo apt-get install openssh-client"),
                                   ("sshpass", "sshpass (SSH com palavra-passe pelo Ansible)", lvl_ans, "sudo apt-get install sshpass"),
                                   ("openssl", "openssl", RECOMMENDED, "sudo apt-get install openssl"), ("curl", "curl (verificação de saúde do serviço)", RECOMMENDED, "sudo apt-get install curl"),

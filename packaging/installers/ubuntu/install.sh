@@ -56,7 +56,7 @@ have_venv() { have_py && python3 -c 'import venv, ensurepip' 2>/dev/null; }
 if [ "$NO_APT" = 0 ] && command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   # Python, venv e pip (o Ubuntu Server traz o python3 mas não o python3-venv/pip)
-  if apt-get update -qq && apt-get install -y -qq python3 python3-venv python3-pip ca-certificates openssl openssh-client sshpass curl; then :; else
+  if apt-get update -qq && apt-get install -y -qq python3 python3-venv python3-pip ca-certificates openssl openssh-client sshpass curl libpq5; then :; else
     warn "apt indisponível ou incompleto."
   fi
 fi
@@ -84,7 +84,7 @@ if ! "$PIP" install -q --upgrade --no-index --find-links "$HERE/wheels" omxpatch
 fi
 echo "Versão instalada agora: $("$PIP" show omxpatch | sed -n 's/^Version: //p')"
 # Driver PostgreSQL (opcional, para quem sair do SQLite): do pacote, sem rede
-"$PIP" install -q --no-index --find-links "$HERE/wheels" "psycopg[binary]" >/dev/null 2>&1 || echo "Nota: driver PostgreSQL (psycopg) não instalado; instale-o só se for usar PostgreSQL: sudo $APP/venv/bin/pip install 'psycopg[binary]'"
+"$PIP" install -q --no-index --find-links "$HERE/wheels" psycopg >/dev/null 2>&1 || echo "Nota: driver PostgreSQL (psycopg) não instalado; instale-o só se for usar PostgreSQL: sudo apt-get install libpq5 && sudo $APP/venv/bin/pip install psycopg"
 step "Configuração"
 if [ ! -f "$ETC/omxpatch.toml" ]; then
   cat > "$ETC/omxpatch.toml" <<TOML
