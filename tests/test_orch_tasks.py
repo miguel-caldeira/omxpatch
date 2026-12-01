@@ -383,9 +383,9 @@ def _yum_only(fake_pm, monkeypatch):
     for d in ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] + extra:             # o ansible/python podem estar num venv fora destes diretórios
         if os.path.isdir(d):
             for n in os.listdir(d):
-                if n not in ("apt-get", "dnf", "zypper", "yum", "rpm", "dpkg-query") and not (only / n).exists():
+                if n not in ("apt-get", "dnf", "zypper", "yum", "rpm", "dpkg-query", "shutdown", "sudo") and not (only / n).exists():
                     os.symlink(os.path.join(d, n), only / n)
-    for n, body in (("yum", FAKE_YUM), ("rpm", FAKE_RPM), ("shutdown", FAKE_SHUTDOWN)):
+    for n, body in (("yum", FAKE_YUM), ("rpm", FAKE_RPM), ("shutdown", FAKE_SHUTDOWN), ("sudo", "#!/bin/sh\n[ \"$1\" = -n ] && shift\nexec \"$@\"\n")):
         f = only / n
         f.write_text(body)
         f.chmod(f.stat().st_mode | stat.S_IEXEC)
