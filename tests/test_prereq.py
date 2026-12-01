@@ -60,5 +60,8 @@ def test_exit_codes_strict_and_strict_all(app, monkeypatch, capsys):
 def test_real_environment_has_the_python_prerequisites(app):
     """Neste ambiente de teste (pacote completo instalado) os pré-requisitos críticos de Python e SSH existem."""
     rows = _by(prereq.checks({"ANSIBLE_ENABLED": False, "DATA_DIR": str(app.config["DATA_DIR"])}))
-    for cid in ("python", "lib:flask", "lib:cryptography", "lib:paramiko", "lib:impacket", "data-dir", "bin:ssh"):
+    import importlib.util as iu
+    # paramiko/impacket só existem no pacote completo (o job de testes do CI instala apenas requirements.txt)
+    extra = tuple(f"lib:{m}" for m in ("paramiko", "impacket") if iu.find_spec(m))
+    for cid in ("python", "lib:flask", "lib:cryptography", "data-dir", "bin:ssh") + extra:
         assert rows[cid]["ok"], rows[cid]
