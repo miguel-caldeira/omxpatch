@@ -119,7 +119,9 @@ def fake_pm(tmp_path, monkeypatch):
     bin_, st = tmp_path / "bin", tmp_path / "state"
     bin_.mkdir()
     st.mkdir()
-    for name, body in (("apt-get", FAKE_APT), ("dpkg-query", FAKE_DPKG), ("shutdown", FAKE_SHUTDOWN)):
+    # fora de root (CI) o script usa «sudo -n», que repõe o PATH e correria o apt-get verdadeiro: um sudo falso mantém o PATH com os falsos
+    FAKE_SUDO = "#!/bin/sh\n[ \"$1\" = -n ] && shift\nexec \"$@\"\n"
+    for name, body in (("apt-get", FAKE_APT), ("dpkg-query", FAKE_DPKG), ("shutdown", FAKE_SHUTDOWN), ("sudo", FAKE_SUDO)):
         f = bin_ / name
         f.write_text(body)
         f.chmod(f.stat().st_mode | stat.S_IEXEC)
